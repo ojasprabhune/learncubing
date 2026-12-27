@@ -8,12 +8,13 @@ import { Title } from './bits.tsx'
 import { CaseImage } from './CaseImage.tsx'
 
 export function Today() {
-  const { progress: p, waiting, offline } = useStore()
+  const { progress: p, waiting, offline, canSave } = useStore()
   const now = Date.now()
   const t = useMemo(() => today(p, now), [p, dayOf(now)])
   const stage = currentStage(p)
   const done = stage.cases.filter((id) => inReview(p.cases.get(id))).length
   const practiced = p.days.has(dayOf(now))
+  const blank = ![...p.cases.values()].some(inReview)
   const finished = practiced && !t.due.length && !t.fresh.length && t.recognize !== 'todo'
   const lead = t.recognize === 'todo' ? 'recognize' : t.due.length ? 'review' : 'learn'
 
@@ -23,15 +24,17 @@ export function Today() {
       <section className="cell when">
         <strong>{new Date(now).toLocaleDateString('en-US', { weekday: 'long' })}</strong>
         <span className="dim">{new Date(now).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}</span>
+        {canSave && !blank && <a className="link" href="#/known">Mark what I know</a>}
       </section>
 
-      {t.recognize && <Line word="Recognize" lead={lead === 'recognize'} href="#/recognize" done={t.recognize === 'done'} images={[]} detail={t.recognize === 'done' ? 'Done for today' : `${t.round} quick cases, no setup`} action="Start" />}
+      {canSave && blank && <Line word="Known" href="#/known" images={[]} detail="Nothing marked yet. Mark the cases you can already do, so lessons skip them." action="Mark" />}
+      {t.recognize && <Line word="Recognize" lead={lead === 'recognize'} href="#/recognize" done={t.recognize === 'done'} images={[]} detail={t.recognize === 'done' ? 'Done for today' : `${t.round} quick cases on screen, no cube needed`} action="Start" />}
       <Line word="Review" lead={lead === 'review'} href="#/review" done={!t.due.length} images={t.due.slice(0, 4)}
-        detail={t.due.length ? `${t.due.length} ${t.due.length === 1 ? 'case' : 'cases'} due` : 'Nothing due'} action="Start" />
+        detail={t.due.length ? `${t.due.length} ${t.due.length === 1 ? 'case' : 'cases'} due` : blank ? 'Empty for now. Cases come back here after you learn them.' : 'Nothing due'} action="Start" />
 
       {t.learned.map((id) => <Line key={id} word={CASE_BY_ID.get(id)!.name} href={`#/case/${id}`} done images={[id]} detail="Learned today" />)}
       {t.fresh.map((id, i) => (
-        <Line key={id} word={CASE_BY_ID.get(id)!.name} lead={lead === 'learn' && i === 0} href={`#/learn/${id}`} images={[id]} detail={`New, ${CASE_BY_ID.get(id)!.group.toLowerCase()}`} action="Learn" />
+        <Line key={id} word={CASE_BY_ID.get(id)!.name} lead={lead === 'learn' && i === 0} href={`#/learn/${id}`} images={[id]} detail="New case, then 12 practice problems" action="Learn" />
       ))}
 
       {finished && <Line word="Done" href="#/timer" images={[]} detail="That's today. If you have time left, solve." action="Timer" />}

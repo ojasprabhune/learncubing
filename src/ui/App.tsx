@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { CASE_BY_ID } from '../data/index.ts'
 import { lessonProblems, reviewProblems } from '../course/session.ts'
 import { inReview } from '../course/progress.ts'
 import { warmUp } from '../problems/client.ts'
-import { add, askPassword, getSnapshot, load, sendNow, useStore, watch } from '../store/store.ts'
+import { add, askPassword, getSnapshot, load, sendNow, sync, useStore, watch } from '../store/store.ts'
 import { Title } from './bits.tsx'
 import { CasePage } from './CasePage.tsx'
 import { Cases } from './Cases.tsx'
@@ -20,7 +20,7 @@ const TABS = [['today', 'Today'], ['cases', 'Cases'], ['timer', 'Timer'], ['sett
 const TAB_OF: Record<string, string> = { case: 'cases', learn: 'today', practice: 'today', review: 'today', recognize: 'today', known: 'cases' }
 
 export function App() {
-  const { ready, fetching, error, progress, canSave, asking } = useStore()
+  const { ready, fetching, error, progress, canSave, asking, offline } = useStore()
   const [page = 'today', arg, extra] = useRoute()
   useEffect(() => { void load(); watch(); setTimeout(() => void warmUp(), 800) }, [])
   useEffect(() => { scrollTo(0, 0); sendNow() }, [page, arg])
@@ -35,8 +35,16 @@ export function App() {
       </nav>
       {error && <p className="cell bar bad" role="alert">{error}</p>}
       {asking && <Login />}
-      <main>{isNew ? <Known first /> : <Page page={page} arg={arg} extra={extra} />}</main>
+      <main>{isNew && offline ? <Unreached /> : isNew ? <Known first /> : <Page page={page} arg={arg} extra={extra} />}</main>
     </>
+  )
+}
+
+/** Logged in, but nothing here and no answer from the server. You may well have progress, so don't start you over. */
+function Unreached() {
+  const [trying, setTrying] = useState(false)
+  return (
+    <div className="empty"><Title>No connection</Title><p className="cell bar">Your progress is on the server, and it didn't answer. {trying ? 'Trying again. This can take a minute.' : <button className="link" onClick={() => { setTrying(true); void sync().finally(() => setTrying(false)) }}>Try again</button>}</p></div>
   )
 }
 

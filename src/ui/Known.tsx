@@ -27,14 +27,14 @@ export function Known({ first }: { first?: boolean }) {
   return (
     <div className="known">
       <Title>{first ? 'What do you know?' : 'What I know'}</Title>
-      <section className="cell when"><strong>{count} marked</strong><span className="dim">You'll review these instead of learning them</span></section>
+      <section className="cell when"><strong>{count} marked</strong><span className="dim">Tap every case you can already solve from memory. Lessons skip those. You can change this any time.</span></section>
       {sets.map((s) => (
         <section key={s.id} className="tick">
           <div className="cell bar row"><h2>{s.name}</h2><button className="link" onClick={() => mark(s.cases.map((c) => c.id), !s.cases.every((c) => isOn(c.id)))}>{s.cases.every((c) => isOn(c.id)) ? 'Clear all' : 'Mark all'}</button></div>
           <div className="tiles">{s.cases.map((c) => <button key={c.id} aria-pressed={isOn(c.id)} onClick={() => mark([c.id], !isOn(c.id))}><CaseImage c={c} /><span>{c.name}</span></button>)}</div>
         </section>
       ))}
-      <div className="cell stick"><button className="solid" onClick={save}>{first ? 'Begin' : 'Save'}</button></div>
+      <div className="cell stick"><button className="solid" onClick={save}>{!first ? 'Save' : count ? `Begin with ${count} marked` : "Begin, I don't know any of these"}</button></div>
     </div>
   )
 }

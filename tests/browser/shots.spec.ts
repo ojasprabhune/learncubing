@@ -75,6 +75,9 @@ for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phon
     await page.getByRole('heading', { name: 'What do you know?' }).waitFor()
     await page.waitForTimeout(500)
     await page.screenshot({ path: `test-results/screens/${size}-start.png` })
+    await page.getByRole('button', { name: /^Begin/ }).click()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `test-results/screens/${size}-begun.png` })
   })
 }
 

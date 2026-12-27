@@ -296,3 +296,30 @@ test('pictures stay inside their boxes on a phone', async ({ page }) => {
   expect(pic!.y).toBeGreaterThanOrEqual(box!.y)
   expect(pic!.y + pic!.height).toBeLessThanOrEqual(box!.y + box!.height)
 })
+
+test('pressing Begin too soon is easy to undo', async ({ page }) => {
+  await begin(page, [])
+  const line = page.locator('.line').filter({ hasText: 'Nothing marked yet' })
+  await line.click()
+  await heading(page, 'What I know')
+  await page.getByRole('button', { name: 'T perm', exact: true }).click()
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await heading(page, 'Today')
+  await expect(line).toHaveCount(0)
+  await page.getByRole('link', { name: 'Mark what I know' }).click()
+  await expect(page.getByRole('button', { name: 'T perm', exact: true })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test("a new browser that can't reach the server never starts you over", async ({ page }) => {
+  const server = await new FakeServer().attach(page)
+  server.rows.push({ id: '00000000-0000-4000-8000-000000000001', at: 1_700_000_000_000, type: 'known', caseId: 'pll-t', known: true } as never)
+  server.down = true
+  await loggedIn(page)
+  await page.goto('./')
+  await heading(page, 'No connection')
+  errors = errors.filter((e) => !e.includes('net::ERR_FAILED'))
+  server.down = false
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await heading(page, 'Today')
+  await expect(page.getByRole('link', { name: 'Mark what I know' })).toBeVisible()
+})
