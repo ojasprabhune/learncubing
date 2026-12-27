@@ -317,7 +317,10 @@ test("a new browser that can't reach the server never starts you over", async ({
   await loggedIn(page)
   await page.goto('./')
   await heading(page, 'No connection')
-  errors = errors.filter((e) => !e.includes('net::ERR_FAILED'))
+  // One try, one failure. A second try behind your back would swallow the button press.
+  await page.waitForTimeout(300)
+  expect(errors).toEqual(['Failed to load resource: net::ERR_FAILED'])
+  errors = []
   server.down = false
   await page.getByRole('button', { name: 'Try again' }).click()
   await heading(page, 'Today')

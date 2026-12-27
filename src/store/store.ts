@@ -51,15 +51,19 @@ export async function load() {
       cursor = 0
       saved.events = []
     }
-    // Nothing here yet. Wait, or you'd be treated as someone just starting out.
-    if (snap.canSave && !saved.events.length) { publish({ fetching: true }); await sync() }
-    else show(saved.events)
-    publish({ ready: true, fetching: false })
     if (snap.canSave) void navigator.storage?.persist?.()
+    // Nothing here yet. Wait, or you'd be treated as someone just starting out.
+    if (snap.canSave && !saved.events.length) {
+      publish({ fetching: true })
+      await sync()
+      publish({ ready: true, fetching: false })
+      return
+    }
+    show(saved.events, { ready: true })
   } catch {
     publish({ ready: true, error: 'This browser is blocking storage, so nothing can be saved here.' })
   }
-  if (snap.canSave && !lastSync) void sync()
+  if (snap.canSave) void sync()
 }
 
 const save = (events: LogEvent[]) => {
