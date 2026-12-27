@@ -1,0 +1,63 @@
+// Pictures of every screen, for looking at. Not a pass or fail check on its own,
+// but it does fail on any console error or anything wider than the window.
+import { expect, test, type Page } from '@playwright/test'
+
+const seed = async (page: Page, known: string[] = ['pll-t', 'pll-ua', 'pll-ub', 'pll-jb', 'oll-27', 'oll-26', 'oll-45', 'f2l-4', 'f2l-3']) => {
+  await page.goto('./')
+  await page.evaluate(async (ids) => {
+    const db: IDBDatabase = await new Promise((r) => { const q = indexedDB.open('learncubing', 1); q.onupgradeneeded = () => q.result.createObjectStore('events', { keyPath: 'id' }); q.onsuccess = () => r(q.result) })
+    const t = db.transaction('events', 'readwrite')
+    const put = (e: object) => t.objectStore('events').put({ id: crypto.randomUUID(), ...e })
+    const old = Date.now() - 6 * 86_400_000
+    ids.forEach((caseId, i) => { put({ at: old + i, type: 'known', caseId, known: true }); put({ at: old + 9000 + i, type: 'attempt', caseId, rating: i % 4 === 3 ? 'forgot' : 'got', ms: 1400 + i * 230, mode: 'review' }) })
+    for (let i = 0; i < 14; i++) { const ms = 27_900 - i * 170 + ((i * 7919) % 2300); put({ at: old + 20_000 + i, type: 'solve', ms, scramble: "R U R' U'", splits: [ms * 0.14, ms * 0.66, ms * 0.82].map(Math.round) }) }
+    put({ at: old - 5, type: 'setting', key: 'started', value: true })
+    await new Promise((r) => { t.oncomplete = r })
+    db.close()
+  }, known)
+}
+
+const screens = [
+  ['start', '#/today', false], ['today', '#/today', true], ['cases-pll', '#/cases/pll', true], ['cases-f2l', '#/cases/f2l', true], ['case', '#/case/pll-t', true],
+  ['learn-f2l', '#/learn/f2l-5', true], ['learn-adv', '#/learn/adv-2', true], ['practice', '#/practice/pll-y', true], ['timer', '#/timer', true], ['settings', '#/settings', true],
+] as const
+
+for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  for (const [name, hash, seeded] of screens) {
+    test(`${size} ${name}`, async ({ page }) => {
+      const errors: string[] = []
+      page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+      page.on('pageerror', (e) => errors.push(String(e)))
+      await page.setViewportSize(viewport)
+      if (seeded) await seed(page)
+      await page.goto('about:blank')
+      await page.goto('./' + hash)
+      await page.waitForTimeout(name === 'practice' ? 3600 : 1300)
+      const spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      await page.screenshot({ path: `test-results/screens/${size}-${name}.png` })
+      expect(errors).toEqual([])
+      expect(spill, 'content wider than the window').toBeLessThanOrEqual(0)
+    })
+  }
+}
+
+for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`${size} arrow and rating a chain`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await seed(page)
+    await page.goto('about:blank')
+    await page.goto('./#/practice/pll-y')
+    await page.waitForTimeout(700)
+    await page.screenshot({ path: `test-results/screens/${size}-arrow.png` })
+    await page.getByRole('button', { name: 'Letters' }).click()
+    for (let i = 0; i < 10; i++) {
+      await page.getByRole('button', { name: /Setup done/ }).waitFor()
+      await page.locator('.moves.big li').first().waitFor()
+      for (let k = 0; k < 3; k++) { await page.keyboard.press('Space'); await page.waitForTimeout(80) }
+      if (i === 9) break
+      await page.keyboard.press('1')
+    }
+    await page.keyboard.press('1')
+    await page.screenshot({ path: `test-results/screens/${size}-chain.png`, fullPage: size === 'phone' })
+  })
+}

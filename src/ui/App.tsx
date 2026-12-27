@@ -1,0 +1,74 @@
+import { useEffect, useMemo, useRef } from 'react'
+import { CASE_BY_ID } from '../data/index.ts'
+import { lessonProblems, reviewProblems } from '../course/session.ts'
+import { inReview } from '../course/progress.ts'
+import { warmUp } from '../problems/client.ts'
+import { add, getSnapshot, load, useStore } from '../store/store.ts'
+import { Title } from './bits.tsx'
+import { CasePage } from './CasePage.tsx'
+import { Cases } from './Cases.tsx'
+import { Known } from './Known.tsx'
+import { Practice } from './Practice.tsx'
+import { go, useRoute } from './router.ts'
+import { Settings } from './Settings.tsx'
+import { Timer } from './Timer.tsx'
+import { Today } from './Today.tsx'
+
+const TABS = [['today', 'Today'], ['cases', 'Cases'], ['timer', 'Timer'], ['settings', 'Settings']] as const
+const TAB_OF: Record<string, string> = { case: 'cases', learn: 'today', practice: 'today', review: 'today', known: 'cases', drill: 'today' }
+
+export function App() {
+  const { ready, error, progress } = useStore()
+  const [page = 'today', arg, extra] = useRoute()
+  useEffect(() => { void load(); setTimeout(() => void warmUp(), 800) }, [])
+  useEffect(() => { scrollTo(0, 0) }, [page, arg])
+  if (!ready) return null
+  const isNew = !progress.settings.started && progress.cases.size === 0 && page === 'today'
+  return (
+    <>
+      <nav className="top" aria-label="Main">
+        <a className="cell brand" href="#/today">Learn Cubing</a>
+        {TABS.map(([id, name]) => <a key={id} className="cell" href={`#/${id}`} aria-current={(TAB_OF[page] ?? page) === id ? 'page' : undefined}>{name}</a>)}
+      </nav>
+      {error && <p className="cell bar bad" role="alert">{error}</p>}
+      <main>{isNew ? <Known first /> : <Page page={page} arg={arg} extra={extra} />}</main>
+    </>
+  )
+}
+
+function Page({ page, arg, extra }: { page: string; arg?: string; extra?: string }) {
+  switch (page) {
+    case 'cases': return <Cases set={arg} />
+    case 'case': return <CasePage key={arg} id={arg!} />
+    case 'learn': return <CasePage key={arg} id={arg!} lesson />
+    case 'practice': return CASE_BY_ID.has(arg!) ? <Lesson key={`${arg}/${extra}`} id={arg!} page={Number(extra ?? 0)} /> : <Cases />
+    case 'review': return <Review />
+    case 'known': return <Known />
+    case 'timer': return <Timer />
+    case 'settings': return <Settings />
+    default: return <Today />
+  }
+}
+
+/** Freeze the problem list when a run starts, so ratings don't reshuffle it halfway. */
+const useOnce = <T,>(make: () => T): T => useMemo(make, [])
+
+function Lesson({ id, page }: { id: string; page: number }) {
+  const specs = useOnce(() => lessonProblems(getSnapshot().progress, id, page))
+  const c = CASE_BY_ID.get(id)!
+  return (
+    <Practice title={c.name} specs={specs} mode="lesson" doneLabel={`${c.name} is in your reviews now.`} onDone={() => {
+      if (!getSnapshot().progress.cases.get(id)?.learned) add({ type: 'learned', caseId: id })
+    }} after={[['More problems', `practice/${id}/${page + 1}`], ['Today', 'today']]} />
+  )
+}
+
+function Review() {
+  const started = useRef(Date.now())
+  const specs = useOnce(() => reviewProblems(getSnapshot().progress, started.current))
+  if (!specs.length) {
+    const any = [...getSnapshot().progress.cases.values()].some(inReview)
+    return <div className="empty"><Title>Nothing due</Title><p className="cell bar">{any ? 'Your next cases come back tomorrow or later.' : 'Learn a case first, and it will come back here.'} <button className="link" onClick={() => go('today')}>Back to today</button></p></div>
+  }
+  return <Practice title="Review" specs={specs} mode="review" doneLabel="Review finished." onDone={() => {}} after={[['Today', 'today']]} />
+}

@@ -1,0 +1,124 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { parseAlg } from '../cube/alg.ts'
+import { F2L_SLOTS, type F2LSlot } from '../cube/cases.ts'
+import { applyMoves, isSolved, SOLVED } from '../cube/cube.ts'
+import { checkAlg } from '../cube/verify.ts'
+import { algKey, inReview, recent } from '../course/progress.ts'
+import { CASE_BY_ID } from '../data/index.ts'
+import { add, useProgress, useSetting } from '../store/store.ts'
+import type { Cube3D } from '../view/Cube3D.ts'
+import { caseState, stickersFor } from '../view/mask.ts'
+import { Choice, Fact, Moves, seconds, Title, useKeys } from './bits.tsx'
+import { CubeView } from './CubeView.tsx'
+
+const SLOT_NAMES: Record<F2LSlot, string> = { FR: 'Front right', FL: 'Front left', BL: 'Back left', BR: 'Back right' }
+
+/** How many times in a row brings a solved cube back to solved. A quick way to drill with no setup. */
+function repeats(alg: string): number {
+  const moves = parseAlg(alg)
+  let s = SOLVED
+  for (let n = 1; n <= 12; n++) if (isSolved((s = applyMoves(s, moves)))) return n
+  return 0
+}
+
+export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
+  const c = CASE_BY_ID.get(id)
+  const p = useProgress()
+  const pause = useSetting('pause', 0.4)
+  const [slot, setSlot] = useState<F2LSlot>('FR')
+  const [at, setAt] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const cube = useRef<Cube3D | null>(null)
+  const [cubeReady, setCubeReady] = useState(false)
+  const standard = c ? (slot === 'FR' ? c.alg : c.slots![slot]) : ''
+  const alg = (c && p.algs.get(algKey(c.id, slot))) ?? standard
+  const moves = useMemo(() => parseAlg(alg), [alg])
+  const run = useRef(0)
+
+  const reset = () => {
+    if (!c || !cube.current) return
+    run.current++
+    const state = caseState(c, slot, alg)
+    cube.current.setState(state, stickersFor(c, state))
+    setAt(0)
+    setPlaying(false)
+  }
+  useEffect(reset, [c, slot, alg, cubeReady])
+
+  useEffect(() => {
+    if (!playing || !cube.current) return
+    if (at >= moves.length) { setPlaying(false); return }
+    const mine = run.current
+    cube.current.showArrow(moves[at])
+    const t = setTimeout(async () => {
+      await cube.current?.turn(moves[at], 260)
+      if (mine === run.current) setAt(at + 1)
+    }, pause * 1000)
+    return () => clearTimeout(t)
+  }, [playing, at, moves, pause])
+
+  const toggle = () => { if (at >= moves.length) { reset(); setTimeout(() => setPlaying(true), 250) } else setPlaying(!playing) }
+  useKeys((e, up) => { if (e.key === ' ') { e.preventDefault(); if (!up) toggle() } })
+
+  if (!c) return <p className="cell">No such case. <a href="#/cases">See all cases</a></p>
+  const k = p.cases.get(c.id)
+  const loops = repeats(alg)
+  const mine = p.algs.has(algKey(c.id, slot))
+  const options = [standard, ...(slot === 'FR' ? c.alts : [])]
+
+  return (
+    <div className="practice case">
+      <Title>{c.name}</Title>
+      <section className="cell count"><strong>{c.group}</strong>{lesson && <span className="dim">New case</span>}</section>
+      <section className="cell stage">
+        {c.note && <p className="note">{c.note}</p>}
+        <CubeView label={`3D cube showing ${c.name}`} onReady={(x) => { cube.current = x; setCubeReady(!!x) }} />
+        <button className="link corner" onClick={(e) => { e.currentTarget.blur(); toggle() }}>{playing ? 'Pause' : at >= moves.length ? 'Play again' : 'Play'} <kbd>space</kbd></button>
+      </section>
+      <aside className="side">
+        <section className="cell">
+          <div className="row"><h2>Algorithm</h2>{at > 0 && <button className="link" onClick={reset}>Reset</button>}</div>
+          <Moves moves={moves} at={at || playing ? at : undefined} big />
+          {c.slots && <Choice label="Slot" value={slot} options={F2L_SLOTS.map((s) => [s, SLOT_NAMES[s]] as const)} onChange={setSlot} />}
+        </section>
+        <section className="cell act">
+          <a className="solid" href={`#/practice/${c.id}`}>{lesson ? 'Start 12 problems' : 'Practice'}</a>
+          {loops > 1 && slot === 'FR' && <p className="dim">To drill without a setup, start solved and do it {loops === 2 ? 'twice' : `${loops} times`}. The cube ends solved.</p>}
+        </section>
+        {k && (
+          <dl className="cell facts">
+            <Fact name="Tries">{k.attempts}</Fact>
+            <Fact name="Misses">{k.misses}</Fact>
+            <Fact name="Usual time">{seconds(recent(k.times), 1)}</Fact>
+            <Fact name="Best">{k.times.length ? seconds(Math.min(...k.times), 1) : '–'}</Fact>
+          </dl>
+        )}
+        <section className="cell swap">
+          <h2>Use a different algorithm</h2>
+          <ul>
+            {options.map((a) => (
+              <li key={a}><button aria-pressed={a === alg} onClick={() => add({ type: 'alg', caseId: c.id, ...(slot === 'FR' ? {} : { slot }), alg: a === standard ? null : a })}>{a.replaceAll("'", '′')}</button></li>
+            ))}
+            {mine && !options.includes(alg) && <li><button aria-pressed>{alg.replaceAll("'", '′')}</button></li>}
+          </ul>
+          <OwnAlg key={slot} onSave={(text) => add({ type: 'alg', caseId: c.id, ...(slot === 'FR' ? {} : { slot }), alg: text })} check={(t) => checkAlg(c, t, slot)} />
+        </section>
+        <section className="cell">
+          <button className="link" onClick={() => add({ type: 'known', caseId: c.id, known: !inReview(k) })} disabled={k?.learned}>{k?.learned ? 'In your reviews' : k?.known ? 'Remove from my reviews' : 'I already know this one'}</button>
+        </section>
+      </aside>
+    </div>
+  )
+}
+
+function OwnAlg({ check, onSave }: { check: (t: string) => ReturnType<typeof checkAlg>; onSave: (t: string) => void }) {
+  const [text, setText] = useState('')
+  const verdict = text.trim() ? check(text) : null
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (verdict?.ok) { onSave(verdict.moves.join(' ')); setText('') } }}>
+      <label htmlFor="own">Paste your own</label>
+      <div className="join"><input id="own" value={text} onChange={(e) => setText(e.target.value)} placeholder="R U R' U'" spellCheck={false} autoComplete="off" autoCapitalize="off" /><button disabled={!verdict?.ok}>Use it</button></div>
+      {verdict && <p className={verdict.ok ? 'good' : 'bad'} role="status">{verdict.ok ? 'Checked. It solves this case.' : `${verdict.reason}.`}</p>}
+    </form>
+  )
+}
