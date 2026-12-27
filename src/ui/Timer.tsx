@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { applyMoves, SOLVED, type Move } from '../cube/cube.ts'
-import { averageOf, type Solve } from '../course/progress.ts'
+import { bestAverageOf, dayFrom, daysOf, timerDay } from '../course/days.ts'
+import { averageOf, timeOf, type Solve } from '../course/progress.ts'
 import { getScramble } from '../problems/client.ts'
 import { add, askPassword, set, useSetting, useStore } from '../store/store.ts'
 import type { Cube3D } from '../view/Cube3D.ts'
 import { Choice, Digits, Fact, Moves, seconds, TOUCH, useKeys } from './bits.tsx'
 import { CubeView } from './CubeView.tsx'
+import { dayName, Days } from './Days.tsx'
 import { Running } from './Practice.tsx'
 
 const HOLD = 300
 const PARTS = ['Cross', 'F2L', 'OLL', 'PLL']
-const shownTime = (s: Solve) => (s.penalty === 'dnf' ? 'DNF' : seconds(s.ms + (s.penalty === 2 ? 2000 : 0)) + (s.penalty === 2 ? '+' : ''))
+const shownTime = (s: Solve) => seconds(timeOf(s)) + (s.penalty === 2 ? '+' : '')
 
 export function Timer() {
   const { progress: p, canSave } = useStore()
@@ -19,6 +21,8 @@ export function Timer() {
   const [failed, setFailed] = useState(false)
   const [phase, setPhase] = useState<'idle' | 'holding' | 'armed' | 'running'>('idle')
   const [marks, setMarks] = useState<number[]>([])
+  /** An earlier day you're looking at. */
+  const [picked, setPicked] = useState<string | null>(null)
   const cube = useRef<Cube3D | null>(null)
   const [cubeReady, setCubeReady] = useState(false)
   const from = useRef(0)
@@ -35,6 +39,7 @@ export function Timer() {
       setPhase('idle')
       next()
     } else if (phase === 'idle' && scramble) {
+      setPicked(null)
       setPhase('holding')
       hold.current = window.setTimeout(() => setPhase('armed'), HOLD)
     }
@@ -46,11 +51,16 @@ export function Timer() {
   }
   useKeys((e, up) => { if (e.key === ' ') { e.preventDefault(); if (up) release(); else press() } })
 
-  const last = p.solves.at(-1)
+  // Each day is a session of its own.
+  const today = timerDay(Date.now())
+  const days = useMemo(() => daysOf(p.solves), [p])
+  const now = days.find((d) => d.day === today) ?? dayFrom(today, [])
+  const view = days.find((d) => d.day === picked) ?? now
+  const past = view !== now
+  const last = now.solves.at(-1)
   const idle = phase === 'idle'
   const hide = (show: boolean) => (show ? 'dim' : 'dim off')
-  const best = p.solves.reduce((b, s) => (s.penalty === 'dnf' ? b : Math.min(b, s.ms + (s.penalty === 2 ? 2000 : 0))), Infinity)
-  const withSplits = p.solves.filter((s) => s.splits?.length === 3 && s.penalty !== 'dnf').slice(-12)
+  const withSplits = view.solves.filter((s) => s.splits?.length === 3 && s.penalty !== 'dnf')
   const parts = withSplits.length ? PARTS.map((_, i) => withSplits.reduce((sum, s) => { const m = [0, ...s.splits!, s.ms]; return sum + m[i + 1] - m[i] }, 0) / withSplits.length) : null
   const redo = (s: Solve, penalty?: 2 | 'dnf') => add({ type: 'remove', target: s.id }, { type: 'solve', ms: s.ms, scramble: s.scramble, ...(s.splits ? { splits: s.splits } : {}), ...(penalty ? { penalty } : {}) })
 
@@ -75,23 +85,26 @@ export function Timer() {
         </div>
         </div>
       </section>
+      <Days days={days} view={view} today={today} onPick={(d) => setPicked(d === today ? null : d)} />
       <aside className="side">
         <section className="cell small-cube"><CubeView label="3D cube showing the scramble" onReady={(c) => { cube.current = c; setCubeReady(!!c) }} /></section>
         <dl className="cell facts">
-          <Fact name="Average of 5">{seconds(averageOf(p.solves, 5))}</Fact>
-          <Fact name="Average of 12">{seconds(averageOf(p.solves, 12))}</Fact>
-          <Fact name="Average of 50">{seconds(averageOf(p.solves, 50))}</Fact>
-          <Fact name="Best">{Number.isFinite(best) ? seconds(best) : '–'}</Fact>
+          <Fact name={past ? 'Best of 5' : 'Average of 5'}>{seconds((past ? bestAverageOf : averageOf)(view.solves, 5))}</Fact>
+          <Fact name={past ? 'Best of 12' : 'Average of 12'}>{seconds((past ? bestAverageOf : averageOf)(view.solves, 12))}</Fact>
+          <Fact name="Day average">{seconds(view.average)}</Fact>
+          <Fact name="Best">{seconds(view.best)}</Fact>
         </dl>
         <section className="cell">
           <div className="row"><h2>Where the time goes</h2></div>
           {parts && <Split parts={parts} />}
           <Choice label="Record splits" value={splitting ? 'on' : 'off'} options={[['off', 'Total only'], ['on', 'Splits']]} onChange={(v) => set('splits', v === 'on')} />
         </section>
-        {p.solves.length > 0 && (
-          <ol className="cell solves" aria-label="Recent solves">
-            {p.solves.slice(-12).reverse().map((s, i) => <li key={s.id}><span className="dim">{p.solves.length - i}</span><span>{shownTime(s)}</span></li>)}
-          </ol>
+        {view.solves.length > 0 && (
+          <div className="cell list">
+            <ol className="solves" aria-label={past ? `Solves on ${dayName(view.day, today)}` : 'Solves today'}>
+              {view.solves.map((s, i) => <li key={s.id}><span className="dim">{i + 1}</span><span>{shownTime(s)}</span></li>).reverse()}
+            </ol>
+          </div>
         )}
       </aside>
     </div>

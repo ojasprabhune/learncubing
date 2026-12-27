@@ -132,10 +132,13 @@ export function levelOf(c?: CaseProgress): Level {
   return c!.card.stability >= 21 ? 'solid' : 'known'
 }
 
+/** With its penalty. A solve you didn't finish has no time. */
+export const timeOf = (s: Solve) => (s.penalty === 'dnf' ? Infinity : s.ms + (s.penalty === 2 ? 2000 : 0))
+
 /** Average of the last n solves the way competitions count it: drop best and worst. */
 export function averageOf(solves: readonly Solve[], n: number): number | null {
   if (solves.length < n) return null
-  const times = solves.slice(-n).map((s) => (s.penalty === 'dnf' ? Infinity : s.ms + (s.penalty === 2 ? 2000 : 0))).sort((a, b) => a - b)
+  const times = solves.slice(-n).map(timeOf).sort((a, b) => a - b)
   const drop = Math.ceil(n * 0.05)
   const mid = times.slice(drop, n - drop)
   // Rounded to the hundredth, as in competitions.

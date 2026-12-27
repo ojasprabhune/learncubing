@@ -183,7 +183,7 @@ test('timer: hold, solve, stop, penalties, delete, splits', async ({ page }) => 
   await page.getByRole('button', { name: 'DNF' }).click()
   await expect(shown).toHaveAttribute('aria-label', 'DNF')
   await page.getByRole('button', { name: 'Delete' }).click()
-  await expect(page.getByLabel('Recent solves')).toHaveCount(0)
+  await expect(page.getByLabel('Solves today')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Splits' }).click()
   await hold()
@@ -373,4 +373,55 @@ test('pages that fit the window never scroll a few pixels', async ({ page }) => 
       expect(spill, `${route} at ${width} by ${height}`).toBe(0)
     }
   }
+})
+
+test('each day of solving is its own session, on a graph', async ({ page }) => {
+  // 11 in the morning, so the days before are easy to count back to.
+  await page.clock.setFixedTime(new Date('2027-01-06T11:00:00'))
+  const server = await new FakeServer().attach(page)
+  let n = 0
+  const put = (at: string, ms: number, more = {}) => server.rows.push({ id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`, at: new Date(at).getTime(), type: 'solve', ms, scramble: 'R U', ...more } as never)
+  server.rows.push({ id: '00000000-0000-4000-8000-999999999999', at: 1_700_000_000_000, type: 'setting', key: 'started', value: true } as never)
+  for (const [i, ms] of [30_000, 32_000, 31_000, 29_000, 33_000, 28_000].entries()) put(`2027-01-03T18:0${i}:00`, ms)
+  put('2027-01-04T23:50:00', 26_000)
+  put('2027-01-05T00:20:00', 24_000, { penalty: 2 }) // Still the night of the 4th.
+  put('2027-01-05T00:30:00', 5_000, { penalty: 'dnf' })
+  await loggedIn(page)
+  await page.goto('./#/timer')
+  await page.clock.resume()
+
+  const graph = page.locator('.graph')
+  const days = page.getByRole('slider', { name: 'Average for each day' })
+  await expect(graph).toContainText('Today no solves yet')
+  await expect(page.locator('.huge .digits')).toHaveAttribute('aria-label', '0.00')
+  await expect(page.getByRole('button', { name: '+2' })).not.toBeVisible()
+  await expect(page.locator('.plot .dot')).toHaveCount(2)
+
+  // Looking is a hover, choosing is a click.
+  const box = (await days.boundingBox())!
+  await page.mouse.move(box.x + 60, box.y + 40)
+  await expect(graph).toContainText('Sun, Jan 3 30.50 average, 6 solves')
+  await page.mouse.move(box.x + 60, box.y - 200)
+  await expect(graph).toContainText('Today')
+  await page.mouse.click(box.x + box.width - 20, box.y + 40)
+  await page.mouse.move(box.x + 60, box.y - 200)
+  await expect(graph).toContainText('Mon, Jan 4 26.00 average, 3 solves')
+  const list = page.getByLabel('Solves on Mon, Jan 4').locator('li')
+  await expect(list).toHaveText(['3DNF', '226.00+', '126.00'])
+  await days.press('ArrowLeft')
+  await expect(page.locator('.facts')).toHaveText('Best of 530.67Best of 12–Day average30.50Best28.00')
+
+  // A solve belongs to today, whatever you were looking at.
+  await expect(page.locator('.scramble .moves li').nth(14)).toBeVisible()
+  await page.keyboard.down('Space')
+  await expect(page.locator('.timer.armed')).toBeVisible()
+  await page.keyboard.up('Space')
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Space')
+  await expect(page.getByLabel('Solves today').locator('li')).toHaveCount(1)
+  await expect(graph).toContainText('1 solve')
+  await expect(page.locator('.plot .dot')).toHaveCount(3)
+  await days.press('Home')
+  await page.getByRole('button', { name: 'Back to today' }).click()
+  await expect(page.getByLabel('Solves today').locator('li')).toHaveCount(1)
 })

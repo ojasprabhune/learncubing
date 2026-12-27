@@ -103,7 +103,9 @@ test('logging in brings your progress, keeps this visit, and never unmarks what 
   // 121 already there, plus the visit's solve, the tick and "started".
   await expect.poll(() => server.rows.length).toBe(124)
   await page.goto('./#/timer')
-  await expect(page.getByLabel('Recent solves').locator('li').first()).toContainText('121')
+  await expect(page.getByLabel('Solves today').locator('li')).toHaveCount(1)
+  await page.getByRole('slider', { name: 'Average for each day' }).press('ArrowLeft')
+  await expect(page.locator('.graph')).toContainText('20.00 average, 120 solves')
 })
 
 test('works offline, then catches up, on a second device too', async ({ page, browser }) => {

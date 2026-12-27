@@ -172,10 +172,10 @@ main > div > .side { grid-column: span 4; display: grid; gap: 1px; align-content
 .join input:focus { outline: none; }
 
 /* Timer */
-.timer { grid-template-rows: auto 1fr; min-height: calc(100dvh - 13 * var(--u) - 2px); }
+.timer { grid-template-rows: auto auto 1fr; min-height: calc(100dvh - 13 * var(--u) - 2px); }
 .scramble { display: flex; justify-content: space-between; gap: calc(4 * var(--u)); align-items: baseline; min-height: calc(8 * var(--u)); }
 .scramble .moves { font-size: 28px; line-height: 40px; gap: 0 calc(2 * var(--u)); }
-main > div > .face { grid-column: span 8; display: flex; align-items: flex-end; user-select: none; touch-action: none; min-height: calc(48 * var(--u)); }
+main > div > .face { grid-column: span 8; display: flex; align-items: flex-end; user-select: none; touch-action: none; min-height: calc(38 * var(--u)); }
 .float { position: sticky; bottom: calc(5 * var(--u)); display: grid; gap: var(--u); }
 .huge { font-size: clamp(96px, 19vw, 304px); line-height: 0.86; letter-spacing: -0.055em; font-weight: 500; margin-left: -0.06em; }
 .big-label { font-size: 40px; line-height: 48px; }
@@ -183,21 +183,35 @@ main > div > .face { grid-column: span 8; display: flex; align-items: flex-end; 
 .timer.holding .huge { color: var(--dim); }
 /* Only the clock during a solve. The grid's own color is what draws the lines, so it goes too. */
 .timer.running { background: var(--bg); border-color: var(--bg); }
-.timer.running .side, .timer.running .scramble { visibility: hidden; }
+.timer.running .side, .timer.running .scramble, .timer.running .graph { visibility: hidden; }
 /* Lines under the clock hide rather than leave, so the clock never moves. */
 .under { position: relative; }
 .under .big-label { position: absolute; top: 0; left: 0; margin: 0; }
 .off { visibility: hidden; }
-/* On a short window the list of solves gets cut off instead of the page scrolling. */
 @media (min-width: 821px) {
-  .timer .side { display: flex; flex-direction: column; height: 0; min-height: 100%; overflow: hidden; }
+  /* The graph and the cube beside it end on the same line. */
+  .timer { --band: clamp(15 * var(--u), 24dvh, 28 * var(--u)); }
+  .timer .small-cube { height: var(--band); }
+  .graph { grid-column: 1 / span 8 !important; grid-row: 2; height: var(--band); }
+  .face { grid-row: 3; }
+  .timer .side { grid-column: 9 / -1; grid-row: 2 / span 2; display: flex; flex-direction: column; height: 0; min-height: 100%; overflow: hidden; }
   .timer .side > * { flex: none; }
-  /* Fills two columns top to bottom. Older times that don't fit wrap into a third, out of sight, so no row is cut in half. */
-  .timer .solves { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-flow: column wrap; align-content: flex-start; box-shadow: none; }
-  .solves li { width: calc(50% - 2 * var(--u)); }
+  /* The list takes what's left and scrolls by itself. Rounded down to whole rows, so none is cut in half. */
+  .timer .list { flex: 1 1 0; min-height: 0; container-type: size; box-shadow: none; }
+  .timer .solves { height: round(down, 100cqh, 24px); overflow-y: auto; scroll-snap-type: y mandatory; scrollbar-width: none; }
+  .solves li { scroll-snap-align: start; }
 }
+.graph { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: calc(2 * var(--u)); font-variant-numeric: tabular-nums; }
+.plot { min-height: 0; overflow: hidden; }
+.plot[role] { cursor: pointer; touch-action: manipulation; }
+.plot svg { overflow: visible; }
+.plot text { fill: var(--dim); font-size: 14px; }
+.plot .rule { stroke: var(--line); }
+.plot .at { stroke: var(--dim); }
+.plot polyline { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; }
+.plot .dot { fill: var(--ink); stroke: var(--bg); stroke-width: 2; paint-order: stroke; }
 .small-cube { height: calc(24 * var(--u)); position: relative; }
-.solves { grid-template-columns: repeat(2, 1fr); gap: 0 calc(4 * var(--u)) !important; font-variant-numeric: tabular-nums; }
+.solves { display: grid; grid-template-columns: repeat(2, 1fr); align-content: start; gap: 0 calc(4 * var(--u)); font-variant-numeric: tabular-nums; }
 .solves li { display: flex; justify-content: space-between; }
 .split li { display: grid; grid-template-columns: 6ch 1fr 5ch 5ch; align-items: center; gap: var(--u); line-height: 32px; font-variant-numeric: tabular-nums; }
 .split i { display: block; height: var(--u); background: var(--ink); }
@@ -223,6 +237,7 @@ input[type='range']::-moz-range-thumb { width: var(--u); height: calc(3 * var(--
   .top.out { display: flex; }
   .top.out .cell { flex: 1 1 auto; text-align: center; padding-inline: 6px; }
   main > div > .title, main > div > .when, main > div > .count, main > div > .stage, main > div > .side, main > div > .face { grid-column: 1 / -1; }
+  .graph { height: calc(26 * var(--u)); }
   main > div > .stage { min-height: 0; }
   .practice, .timer { grid-template-rows: none; min-height: 0; }
   .line { display: grid; grid-template-columns: 1fr calc(11 * var(--u)); min-height: 0; }

@@ -9,7 +9,8 @@ const seed = async (page: Page, known: string[] = ['pll-t', 'pll-ua', 'pll-ub', 
   const put = (e: object) => server.rows.push({ id: crypto.randomUUID(), ...e })
   const old = Date.now() - 6 * 86_400_000
   known.forEach((caseId, i) => { put({ at: old + i, type: 'known', caseId, known: true }); put({ at: old + 9000 + i, type: 'attempt', caseId, rating: i % 4 === 3 ? 'forgot' : 'got', ms: 1400 + i * 230, mode: 'review' }) })
-  for (let i = 0; i < 14; i++) { const ms = 27_900 - i * 170 + ((i * 7919) % 2300); put({ at: old + 20_000 + i, type: 'solve', ms, scramble: "R U R' U'", splits: [ms * 0.14, ms * 0.66, ms * 0.82].map(Math.round) }) }
+  // Twelve days of solves, slowly getting faster, the last of them today.
+  for (let d = 0; d < 12; d++) for (let i = 0; i < 9 + ((d * 5) % 8); i++) { const ms = 28_400 - d * 260 + ((d * 977) % 900) - i * 40 + ((i * 7919) % 2900); put({ at: Date.now() - (11 - d + (d < 6 ? 2 : 0)) * 86_400_000 - 900_000 + i * 40_000, type: 'solve', ms, scramble: "R U R' U'", splits: [ms * 0.14, ms * 0.66, ms * 0.82].map(Math.round) }) }
   put({ at: old - 5, type: 'setting', key: 'started', value: true })
 }
 
