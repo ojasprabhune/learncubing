@@ -3,11 +3,12 @@ import { CASE_BY_ID } from '../data/index.ts'
 import { lessonProblems, reviewProblems } from '../course/session.ts'
 import { inReview } from '../course/progress.ts'
 import { warmUp } from '../problems/client.ts'
-import { add, getSnapshot, load, useStore } from '../store/store.ts'
+import { add, askPassword, getSnapshot, load, sendNow, useStore, watch } from '../store/store.ts'
 import { Title } from './bits.tsx'
 import { CasePage } from './CasePage.tsx'
 import { Cases } from './Cases.tsx'
 import { Known } from './Known.tsx'
+import { Login } from './Login.tsx'
 import { Practice } from './Practice.tsx'
 import { go, useRoute } from './router.ts'
 import { Settings } from './Settings.tsx'
@@ -18,19 +19,21 @@ const TABS = [['today', 'Today'], ['cases', 'Cases'], ['timer', 'Timer'], ['sett
 const TAB_OF: Record<string, string> = { case: 'cases', learn: 'today', practice: 'today', review: 'today', known: 'cases', drill: 'today' }
 
 export function App() {
-  const { ready, error, progress } = useStore()
+  const { ready, error, progress, canSave, asking } = useStore()
   const [page = 'today', arg, extra] = useRoute()
-  useEffect(() => { void load(); setTimeout(() => void warmUp(), 800) }, [])
-  useEffect(() => { scrollTo(0, 0) }, [page, arg])
+  useEffect(() => { void load(); watch(); setTimeout(() => void warmUp(), 800) }, [])
+  useEffect(() => { scrollTo(0, 0); sendNow() }, [page, arg])
   if (!ready) return null
-  const isNew = !progress.settings.started && progress.cases.size === 0 && page === 'today'
+  const isNew = canSave && !progress.settings.started && progress.cases.size === 0 && page === 'today'
   return (
     <>
-      <nav className="top" aria-label="Main">
+      <nav className={canSave ? 'top' : 'top out'} aria-label="Main">
         <a className="cell brand" href="#/today">Learn Cubing</a>
         {TABS.map(([id, name]) => <a key={id} className="cell" href={`#/${id}`} aria-current={(TAB_OF[page] ?? page) === id ? 'page' : undefined}>{name}</a>)}
+        {!canSave && <button className="cell" onClick={() => void askPassword()}>Log in</button>}
       </nav>
       {error && <p className="cell bar bad" role="alert">{error}</p>}
+      {asking && <Login />}
       <main>{isNew ? <Known first /> : <Page page={page} arg={arg} extra={extra} />}</main>
     </>
   )
@@ -59,6 +62,7 @@ function Lesson({ id, page }: { id: string; page: number }) {
   return (
     <Practice title={c.name} specs={specs} mode="lesson" doneLabel={`${c.name} is in your reviews now.`} onDone={() => {
       if (!getSnapshot().progress.cases.get(id)?.learned) add({ type: 'learned', caseId: id })
+      sendNow()
     }} after={[['More problems', `practice/${id}/${page + 1}`], ['Today', 'today']]} />
   )
 }
@@ -70,5 +74,5 @@ function Review() {
     const any = [...getSnapshot().progress.cases.values()].some(inReview)
     return <div className="empty"><Title>Nothing due</Title><p className="cell bar">{any ? 'Your next cases come back tomorrow or later.' : 'Learn a case first, and it will come back here.'} <button className="link" onClick={() => go('today')}>Back to today</button></p></div>
   }
-  return <Practice title="Review" specs={specs} mode="review" doneLabel="Review finished." onDone={() => {}} after={[['Today', 'today']]} />
+  return <Practice title="Review" specs={specs} mode="review" doneLabel="Review finished." onDone={sendNow} after={[['Today', 'today']]} />
 }

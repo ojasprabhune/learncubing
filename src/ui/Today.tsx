@@ -8,7 +8,7 @@ import { seconds, Title } from './bits.tsx'
 import { CaseImage } from './CaseImage.tsx'
 
 export function Today() {
-  const { progress: p } = useStore()
+  const { progress: p, waiting, offline } = useStore()
   const now = Date.now()
   const t = useMemo(() => today(p, now), [p, dayOf(now)])
   const stage = currentStage(p)
@@ -16,7 +16,6 @@ export function Today() {
   const ao12 = averageOf(p.solves, 12)
   const practiced = p.days.has(dayOf(now))
   const finished = practiced && !t.due.length && !t.fresh.length
-  const backedUp = dayOf(Number(p.settings.lastBackup ?? 0)) === dayOf(now)
   const lead = t.due.length ? 'review' : t.fresh.length ? 'learn' : 'solve'
 
   return (
@@ -37,10 +36,10 @@ export function Today() {
 
       <Line word="Solve" lead={lead === 'solve'} href="#/timer" images={[]} detail={ao12 ? `Average of 12: ${seconds(ao12)}` : 'Timed solves'} action="Timer" />
 
-      {finished && !backedUp && (
+      {finished && offline && waiting > 0 && (
         <div className="line">
           <span className="cell word">Done</span>
-          <span className="cell detail">That's today's practice. Your progress is only in this browser, so save a copy.</span>
+          <span className="cell detail">That's today's practice. It hasn't reached the server yet, so save a copy.</span>
           <button className="cell go solid" onClick={exportFile}>Back up</button>
         </div>
       )}

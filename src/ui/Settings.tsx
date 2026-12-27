@@ -1,28 +1,36 @@
 import { useRef, useState } from 'react'
 import { bonusOpen } from '../course/plan.ts'
-import { exportFile, importFile, set, useSetting, useStore } from '../store/store.ts'
+import { askPassword, edit, exportFile, importFile, logOut, set, useSetting, useStore } from '../store/store.ts'
 import { Choice, Title } from './bits.tsx'
 
 export function Settings() {
-  const { progress: p, events } = useStore()
+  const { progress: p, canSave, waiting, offline } = useStore()
   const pause = useSetting('pause', 0.4)
   const [draft, setDraft] = useState(pause)
   const [message, setMessage] = useState<string | null>(null)
   const file = useRef<HTMLInputElement>(null)
+  const [leaving, setLeaving] = useState(false)
+  const [stuck, setStuck] = useState(false)
   const last = Number(p.settings.lastBackup ?? 0)
   return (
     <div className="settings">
       <Title>Settings</Title>
-      <section className="cell when"><strong>{events.length ? 'Saved in this browser' : 'Nothing saved yet'}</strong><span className="dim">No account. Back up to keep it safe.</span></section>
+      <section className="cell when"><strong>{canSave ? 'Logged in' : 'Looking around'}</strong><span className="dim">{!canSave ? 'Nothing you do is saved' : !waiting ? 'Everything is saved' : offline ? `${waiting} not sent yet. The server can't be reached.` : `${waiting} to send`}</span></section>
 
+      <Item name="Account" about={canSave ? 'Your progress is saved to lifefolders. Logging out here logs you out there too, in this browser.' : 'Anyone can look around and practice. Saving takes your lifefolders password.'}>
+        <div className="choice">{canSave
+          ? <button disabled={leaving} onClick={async () => { setLeaving(true); setStuck(!(await logOut())); setLeaving(false) }}>{leaving ? 'Logging out' : 'Log out'}</button>
+          : <button onClick={() => void askPassword()}>Log in</button>}</div>
+        {stuck && <p role="status" className="bad">Some results haven't reached the server, and logging out would lose them. Try again when you're connected.</p>}
+      </Item>
       <Item name="Time between turns" about="How long auto-play waits before each turn of a setup.">
         <div className="slider"><input type="range" min={0} max={1.5} step={0.05} value={draft} aria-label="Time between turns, in seconds" onChange={(e) => setDraft(Number(e.target.value))} onPointerUp={() => set('pause', draft)} onKeyUp={() => set('pause', draft)} onBlur={() => draft !== pause && set('pause', draft)} /><output>{draft.toFixed(2)} s</output></div>
       </Item>
       <Item name="Bonus stage" about="COLL and Winter Variation open on their own once you average 15 seconds over 12 solves.">
         <Choice label="Bonus stage" value={bonusOpen(p) ? 'open' : 'wait'} options={[['wait', 'Wait for 15'], ['open', 'Open now']]} onChange={(v) => set('bonus', v === 'open')} />
       </Item>
-      <Item name="Backup" about={last ? `Last saved ${new Date(last).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}. Importing adds to what's here and never overwrites it.` : "Not saved yet. Importing adds to what's here and never overwrites it."}>
-        <div className="choice"><button onClick={exportFile}>Export</button><button onClick={() => file.current?.click()}>Import</button></div>
+      <Item name="Backup" about={last ? `Last exported ${new Date(last).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}. Importing adds to what's here and never overwrites it.` : "A copy of your progress as a file. Importing adds to what's here and never overwrites it."}>
+        <div className="choice"><button onClick={exportFile}>Export</button><button onClick={() => edit(() => file.current?.click())}>Import</button></div>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={async (e) => {
           const f = e.target.files?.[0]
           e.target.value = ''

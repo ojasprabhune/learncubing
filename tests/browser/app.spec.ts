@@ -1,12 +1,16 @@
 // The app used the way a person would use it, in real Chrome.
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { FakeServer, loggedIn } from './server.ts'
 
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
 const heading = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
 
 /** Which color letter shows at each spot on the drawn cube. */
-const stickers = (page: Page) => page.evaluate(() => (window as unknown as { cube: { readStickers(): string[] } }).cube.readStickers().join(''))
+const stickers = (page: Page) => page.evaluate(() => {
+  // Halfway through a turn, stickers aren't in any place yet.
+  try { return (window as unknown as { cube: { readStickers(): string[] } }).cube.readStickers().join('') } catch { return 'turning' }
+})
 const SOLVED = /^(.)\1{8}(.)\2{8}(.)\3{8}(.)\4{8}(.)\5{8}(.)\6{8}$/
 
 let errors: string[] = []
@@ -18,6 +22,8 @@ test.beforeEach(({ page }) => {
 test.afterEach(() => expect(errors).toEqual([]))
 
 async function begin(page: Page, know: string[]) {
+  await new FakeServer().attach(page)
+  await loggedIn(page)
   await page.goto('./')
   await heading(page, 'What do you know?')
   for (const name of know) await page.getByRole('button', { name, exact: true }).click()
@@ -78,6 +84,8 @@ test('checklist, lesson, 12 problems, reload, export, import', async ({ page, br
   expect(JSON.parse(await readFile(path, 'utf8')).events.length).toBeGreaterThan(20)
 
   const other = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+  await new FakeServer().attach(other)
+  await loggedIn(other)
   await other.goto(new URL('./#/settings', page.url()).href)
   await other.locator('input[type=file]').setInputFiles(path)
   await expect(other.locator('p[role=status]')).toContainText(/Added \d+ saved things/)

@@ -124,5 +124,6 @@ export function averageOf(solves: readonly Solve[], n: number): number | null {
   const times = solves.slice(-n).map((s) => (s.penalty === 'dnf' ? Infinity : s.ms + (s.penalty === 2 ? 2000 : 0))).sort((a, b) => a - b)
   const drop = Math.ceil(n * 0.05)
   const mid = times.slice(drop, n - drop)
-  return mid.reduce((a, b) => a + b, 0) / mid.length
+  // Rounded to the hundredth, as in competitions.
+  return Math.round(mid.reduce((a, b) => a + b, 0) / mid.length / 10) * 10
 }

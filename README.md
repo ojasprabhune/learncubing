@@ -13,7 +13,7 @@ https://ojasprabhune.github.io/learncubing/
 - Setups that play turn by turn on a 3D cube, or as plain letters
 - Reviews scheduled with [FSRS](https://github.com/open-spaced-repetition/ts-fsrs)
 - A timer with cross, F2L, OLL and PLL splits
-- No account. Progress stays in your browser, and you can export it
+- Open to anyone for browsing and practice. Saving progress takes the owner's password, which the server checks on every request
 
 ## Running it
 

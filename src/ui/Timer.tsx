@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { applyMoves, SOLVED, type Move } from '../cube/cube.ts'
 import { averageOf, type Solve } from '../course/progress.ts'
 import { getScramble } from '../problems/client.ts'
-import { add, set, useProgress, useSetting } from '../store/store.ts'
+import { add, askPassword, set, useSetting, useStore } from '../store/store.ts'
 import type { Cube3D } from '../view/Cube3D.ts'
 import { Choice, Digits, Fact, Moves, seconds, TOUCH, useKeys } from './bits.tsx'
 import { CubeView } from './CubeView.tsx'
@@ -13,7 +13,7 @@ const PARTS = ['Cross', 'F2L', 'OLL', 'PLL']
 const shownTime = (s: Solve) => (s.penalty === 'dnf' ? 'DNF' : seconds(s.ms + (s.penalty === 2 ? 2000 : 0)) + (s.penalty === 2 ? '+' : ''))
 
 export function Timer() {
-  const p = useProgress()
+  const { progress: p, canSave } = useStore()
   const splitting = useSetting('splits', false)
   const [scramble, setScramble] = useState<Move[] | null>(null)
   const [failed, setFailed] = useState(false)
@@ -63,6 +63,7 @@ export function Timer() {
         <p className="huge">{phase === 'running' ? <Running from={from.current} /> : phase === 'idle' && last ? <Digits>{shownTime(last)}</Digits> : <Digits>0.00</Digits>}</p>
         {phase === 'running' && splitting && <p className="big-label">{PARTS[marks.length]}</p>}
         {phase !== 'running' && <p className="dim">{phase === 'armed' ? 'Let go to start' : TOUCH ? 'Hold here, let go to start' : 'Hold space, let go to start'}{splitting && phase === 'idle' ? '. Tap again after cross, F2L and OLL.' : ''}</p>}
+        {phase === 'idle' && last && !canSave && <p className="dim">Not saved. <button className="link" onClick={() => void askPassword()}>Log in to keep your times</button></p>}
         {phase === 'idle' && last && (
           <p className="row tight">
             <button className="link" onClick={() => redo(last, last.penalty === 2 ? undefined : 2)}>{last.penalty === 2 ? 'Remove +2' : '+2'}</button>

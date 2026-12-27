@@ -15,7 +15,9 @@ export function Moves({ moves, at, big }: { moves: readonly Move[]; at?: number;
 export const seconds = (ms: number | null | undefined, digits = 2) => {
   if (ms === null || ms === undefined) return '–'
   if (!Number.isFinite(ms)) return 'DNF'
-  const s = ms / 1000
+  // Cut, not rounded, as in competitions. Whole units first, or 2.705 and 0.705 would round different ways.
+  const unit = 10 ** (3 - digits)
+  const s = (Math.floor(ms / unit + 1e-6) * unit) / 1000
   return s >= 60 ? `${Math.floor(s / 60)}:${(s % 60).toFixed(digits).padStart(digits + 3, '0')}` : s.toFixed(digits)
 }
 
@@ -30,6 +32,7 @@ export function useKeys(handler: (e: KeyboardEvent, up: boolean) => void) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
+      if (document.querySelector('dialog[open]')) return
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
       ref.current(e, e.type === 'keyup')
     }

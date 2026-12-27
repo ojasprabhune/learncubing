@@ -1,24 +1,20 @@
 // Pictures of every screen, for looking at. Not a pass or fail check on its own,
 // but it does fail on any console error or anything wider than the window.
 import { expect, test, type Page } from '@playwright/test'
+import { FakeServer, loggedIn, typePassword } from './server.ts'
 
 const seed = async (page: Page, known: string[] = ['pll-t', 'pll-ua', 'pll-ub', 'pll-jb', 'oll-27', 'oll-26', 'oll-45', 'f2l-4', 'f2l-3']) => {
-  await page.goto('./')
-  await page.evaluate(async (ids) => {
-    const db: IDBDatabase = await new Promise((r) => { const q = indexedDB.open('learncubing', 1); q.onupgradeneeded = () => q.result.createObjectStore('events', { keyPath: 'id' }); q.onsuccess = () => r(q.result) })
-    const t = db.transaction('events', 'readwrite')
-    const put = (e: object) => t.objectStore('events').put({ id: crypto.randomUUID(), ...e })
-    const old = Date.now() - 6 * 86_400_000
-    ids.forEach((caseId, i) => { put({ at: old + i, type: 'known', caseId, known: true }); put({ at: old + 9000 + i, type: 'attempt', caseId, rating: i % 4 === 3 ? 'forgot' : 'got', ms: 1400 + i * 230, mode: 'review' }) })
-    for (let i = 0; i < 14; i++) { const ms = 27_900 - i * 170 + ((i * 7919) % 2300); put({ at: old + 20_000 + i, type: 'solve', ms, scramble: "R U R' U'", splits: [ms * 0.14, ms * 0.66, ms * 0.82].map(Math.round) }) }
-    put({ at: old - 5, type: 'setting', key: 'started', value: true })
-    await new Promise((r) => { t.oncomplete = r })
-    db.close()
-  }, known)
+  const server = await new FakeServer().attach(page)
+  await loggedIn(page)
+  const put = (e: object) => server.rows.push({ id: crypto.randomUUID(), ...e })
+  const old = Date.now() - 6 * 86_400_000
+  known.forEach((caseId, i) => { put({ at: old + i, type: 'known', caseId, known: true }); put({ at: old + 9000 + i, type: 'attempt', caseId, rating: i % 4 === 3 ? 'forgot' : 'got', ms: 1400 + i * 230, mode: 'review' }) })
+  for (let i = 0; i < 14; i++) { const ms = 27_900 - i * 170 + ((i * 7919) % 2300); put({ at: old + 20_000 + i, type: 'solve', ms, scramble: "R U R' U'", splits: [ms * 0.14, ms * 0.66, ms * 0.82].map(Math.round) }) }
+  put({ at: old - 5, type: 'setting', key: 'started', value: true })
 }
 
 const screens = [
-  ['start', '#/today', false], ['today', '#/today', true], ['cases-pll', '#/cases/pll', true], ['cases-f2l', '#/cases/f2l', true], ['case', '#/case/pll-t', true],
+  ['visitor', '#/today', false], ['today', '#/today', true], ['cases-pll', '#/cases/pll', true], ['cases-f2l', '#/cases/f2l', true], ['case', '#/case/pll-t', true],
   ['learn-f2l', '#/learn/f2l-5', true], ['learn-adv', '#/learn/adv-2', true], ['practice', '#/practice/pll-y', true], ['timer', '#/timer', true], ['settings', '#/settings', true],
 ] as const
 
@@ -30,6 +26,7 @@ for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phon
       page.on('pageerror', (e) => errors.push(String(e)))
       await page.setViewportSize(viewport)
       if (seeded) await seed(page)
+      else await new FakeServer().attach(page)
       await page.goto('about:blank')
       await page.goto('./' + hash)
       await page.waitForTimeout(name === 'practice' ? 3600 : 1300)
@@ -59,5 +56,23 @@ for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phon
     }
     await page.keyboard.press('1')
     await page.screenshot({ path: `test-results/screens/${size}-chain.png`, fullPage: size === 'phone' })
+  })
+}
+
+for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`${size} logging in for the first time`, async ({ page }) => {
+    await new FakeServer().attach(page)
+    await page.setViewportSize(viewport)
+    await page.goto('./#/case/f2l-5')
+    await page.waitForTimeout(700)
+    await page.getByRole('button', { name: 'Log in' }).click()
+    await typePassword(page, 'guess')
+    await page.getByText("That's not the password.").waitFor()
+    await page.screenshot({ path: `test-results/screens/${size}-login.png` })
+    await typePassword(page)
+    await page.goto('./#/today')
+    await page.getByRole('heading', { name: 'What do you know?' }).waitFor()
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `test-results/screens/${size}-start.png` })
   })
 }

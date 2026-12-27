@@ -7,7 +7,7 @@ import { recent } from '../course/progress.ts'
 import { getProblem } from '../problems/client.ts'
 import type { Problem, ProblemSpec } from '../problems/problem.ts'
 import type { EventBody, Rating } from '../store/events.ts'
-import { add, set, useProgress, useSetting } from '../store/store.ts'
+import { add, askPassword, set, useProgress, useSetting, useStore } from '../store/store.ts'
 import type { Cube3D } from '../view/Cube3D.ts'
 import { Choice, Digits, Moves, seconds, Title, useKeys } from './bits.tsx'
 import { CubeView } from './CubeView.tsx'
@@ -224,10 +224,11 @@ export function Practice({ title, specs, mode, nextSpec, onDone, doneLabel, afte
 
 function Summary({ title, rows, label, after }: { title: string; rows: Row[]; label: string; after: readonly (readonly [string, string])[] }) {
   const clean = rows.filter((r) => r.rating === 'got').length
+  const { canSave } = useStore()
   return (
     <div className="cases">
       <Title>{title}</Title>
-      <section className="cell when"><strong>{clean} of {rows.length} clean</strong><span className="dim">{label}</span></section>
+      <section className="cell when"><strong>{clean} of {rows.length} clean</strong>{canSave ? <span className="dim">{label}</span> : <span className="dim">Not saved. <button className="link" onClick={() => void askPassword()}>Log in to keep this</button></span>}</section>
       <nav className="tabs" aria-label="Next">{after.map(([text, to], i) => <a key={to} className={i === 0 ? 'cell solid' : 'cell'} href={`#/${to}`}>{text}</a>)}</nav>
       <table>
         <thead><tr><th scope="col" className="num">No.</th><th scope="col">Case</th><th scope="col">Result</th><th scope="col" className="r">Time</th></tr></thead>
