@@ -13,16 +13,20 @@ export interface CaseProgress {
   attempts: number
   misses: number
   lastRating?: Rating
+  /** How long it took to recognize, newest last. */
+  spotted: number[]
+  /** Didn't recognize it last time. */
+  unspotted?: boolean
 }
 
 export interface Solve { id: string; at: number; ms: number; scramble: string; splits?: number[]; penalty?: 2 | 'dnf' }
-export interface DrillResult { at: number; drill: 'cross' | 'look' | 'sides'; score: number; detail?: string }
 
 export interface Progress {
   cases: Map<string, CaseProgress>
   algs: Map<string, string>
   solves: Solve[]
-  drills: DrillResult[]
+  /** How many cases you were shown to recognize each day. */
+  recognized: Map<string, number>
   settings: Record<string, unknown>
   days: Set<string>
 }
@@ -33,9 +37,9 @@ const GRADE = { got: Grade.Good, slow: Grade.Hard, forgot: Grade.Again } as cons
 export const algKey = (caseId: string, slot?: F2LSlot) => (slot && slot !== 'FR' ? `${caseId}/${slot}` : caseId)
 export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-CA')
 
-const blank = (): CaseProgress => ({ known: false, learned: false, card: null, times: [], attempts: 0, misses: 0 })
+const blank = (): CaseProgress => ({ known: false, learned: false, card: null, times: [], attempts: 0, misses: 0, spotted: [] })
 
-export const emptyProgress = (): Progress => ({ cases: new Map(), algs: new Map(), solves: [], drills: [], settings: {}, days: new Set() })
+export const emptyProgress = (): Progress => ({ cases: new Map(), algs: new Map(), solves: [], recognized: new Map(), settings: {}, days: new Set() })
 
 /** Fold one event in. */
 export function apply(p: Progress, e: LogEvent): void {
@@ -70,7 +74,16 @@ export function apply(p: Progress, e: LogEvent): void {
       break
     }
     case 'solve': p.solves.push({ id: e.id, at: e.at, ms: e.ms, scramble: e.scramble, splits: e.splits, penalty: e.penalty }); p.days.add(dayOf(e.at)); break
-    case 'drill': p.drills.push({ at: e.at, drill: e.drill, score: e.score, detail: e.detail }); p.days.add(dayOf(e.at)); break
+    case 'recognize': {
+      const c = at(e.caseId)
+      if (e.known) c.spotted.push(e.ms)
+      c.unspotted = !e.known
+      // Not knowing it on sight means it needs a review now, whatever the schedule says.
+      if (!e.known && c.card && c.card.due.getTime() > e.at) c.card = { ...c.card, due: new Date(e.at) }
+      p.recognized.set(dayOf(e.at), (p.recognized.get(dayOf(e.at)) ?? 0) + 1)
+      p.days.add(dayOf(e.at))
+      break
+    }
     case 'setting': p.settings[e.key] = e.value; break
   }
 }
@@ -90,7 +103,8 @@ export function replay(events: readonly LogEvent[]): Progress {
  */
 function gradeOnce(card: Card | null, at: number, rating: Rating): Card {
   const now = new Date(at)
-  if (card?.last_review && dayOf(card.last_review.getTime()) === dayOf(at) && rating !== 'forgot') return card
+  // Unless it came back the same day because you didn't recognize it.
+  if (card?.last_review && card.due.getTime() > at && dayOf(card.last_review.getTime()) === dayOf(at) && rating !== 'forgot') return card
   return scheduler.next(card ?? createEmptyCard(now), now, GRADE[rating]).card
 }
 

@@ -6,6 +6,8 @@ import { getToken, pull, push, Refused, TOKEN_KEY, Unreachable, WrongPassword } 
 
 interface Snapshot {
   ready: boolean
+  /** First time in this browser: your progress is still on its way from the server. */
+  fetching: boolean
   events: LogEvent[]
   progress: Progress
   error: string | null
@@ -19,7 +21,7 @@ interface Snapshot {
   asking: boolean
 }
 
-let snap: Snapshot = { ready: false, events: [], progress: emptyProgress(), error: null, canSave: !!getToken(), waiting: 0, offline: false, asking: false }
+let snap: Snapshot = { ready: false, fetching: false, events: [], progress: emptyProgress(), error: null, canSave: !!getToken(), waiting: 0, offline: false, asking: false }
 const listeners = new Set<() => void>()
 const publish = (next: Partial<Snapshot>) => {
   snap = { ...snap, ...next }
@@ -49,12 +51,15 @@ export async function load() {
       cursor = 0
       saved.events = []
     }
-    show(saved.events, { ready: true })
+    // Nothing here yet. Wait, or you'd be treated as someone just starting out.
+    if (snap.canSave && !saved.events.length) { publish({ fetching: true }); await sync() }
+    else show(saved.events)
+    publish({ ready: true, fetching: false })
     if (snap.canSave) void navigator.storage?.persist?.()
   } catch {
     publish({ ready: true, error: 'This browser is blocking storage, so nothing can be saved here.' })
   }
-  if (snap.canSave) void sync()
+  if (snap.canSave && !lastSync) void sync()
 }
 
 const save = (events: LogEvent[]) => {
@@ -65,7 +70,7 @@ const save = (events: LogEvent[]) => {
 /** Things a visitor can do without the password, because they're only remembered until the page closes. */
 const VIEW_SETTINGS = ['pause', 'setupMode', 'splits']
 const passing = (b: EventBody) =>
-  b.type === 'attempt' || b.type === 'learned' || b.type === 'solve' || b.type === 'drill' || b.type === 'session' ||
+  b.type === 'attempt' || b.type === 'learned' || b.type === 'solve' || b.type === 'recognize' || b.type === 'session' ||
   (b.type === 'setting' && VIEW_SETTINGS.includes(b.key)) || (b.type === 'remove' && visit.some((e) => e.id === b.target))
 
 let lastAt = 0

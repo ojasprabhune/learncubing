@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { swaps } from '../course/cue.ts'
 import { faceAt, SLOTS, type State, type Vec } from '../cube/cube.ts'
 import type { CubeCase } from '../data/index.ts'
 import { COLORS, MUTED } from '../view/colors.ts'
@@ -7,7 +8,7 @@ import { caseState, stickersFor } from '../view/mask.ts'
 const color = (state: State, slot: number, only?: Set<number>) => (!only || only.has(state[slot]) ? COLORS[faceAt(state, slot)] : MUTED)
 
 /** Last layer from above, with the side stickers as thin bars. */
-function TopView({ state, only }: { state: State; only?: Set<number> }) {
+function TopView({ state, only, arrows }: { state: State; only?: Set<number>; arrows?: boolean }) {
   const c = 26
   const gap = 2
   const o = 9
@@ -25,7 +26,26 @@ function TopView({ state, only }: { state: State; only?: Set<number> }) {
         if (s.face === 'L') return <rect key={i} x={2} y={at(z) + 1} width={6} height={c - 2} rx={1.5} fill={fill} />
         return <rect key={i} x={at(3) + 1} y={at(z) + 1} width={6} height={c - 2} rx={1.5} fill={fill} />
       })}
+      {arrows && swaps(state).map(({ from, to, both }) => <Swap key={`${from}`} from={middle(from, at, c)} to={middle(to, at, c)} both={both} />)}
     </svg>
+  )
+}
+
+const middle = (slot: number, at: (i: number) => number, c: number): Point => [at(SLOTS[slot].pos[0] + 1) + c / 2, at(SLOTS[slot].pos[2] + 1) + c / 2]
+type Point = [number, number]
+
+function Swap({ from: [x1, y1], to: [x2, y2], both }: { from: Point; to: Point; both: boolean }) {
+  const len = Math.hypot(x2 - x1, y2 - y1)
+  const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len]
+  const head = (x: number, y: number, d: number) => `${x},${y} ${x - d * ux * 9 - uy * 4.5},${y - d * uy * 9 + ux * 4.5} ${x - d * ux * 9 + uy * 4.5},${y - d * uy * 9 - ux * 4.5}`
+  // Arrows stop short of each other where several meet on one piece.
+  const [a, b]: [Point, Point] = [[x1 + ux * 5, y1 + uy * 5], [x2 - ux * 5, y2 - uy * 5]]
+  return (
+    <g fill="#0b0b0b" stroke="#0b0b0b">
+      <line x1={a[0] + (both ? ux * 7 : 0)} y1={a[1] + (both ? uy * 7 : 0)} x2={b[0] - ux * 7} y2={b[1] - uy * 7} strokeWidth={2.6} />
+      <polygon points={head(b[0], b[1], 1)} stroke="none" />
+      {both && <polygon points={head(a[0], a[1], -1)} stroke="none" />}
+    </g>
   )
 }
 
@@ -56,8 +76,8 @@ function CornerView({ state, only }: { state: State; only?: Set<number> }) {
   )
 }
 
-export const CaseImage = memo(function CaseImage({ c }: { c: CubeCase }) {
-  const state = caseState(c)
+export const CaseImage = memo(function CaseImage({ c, alg }: { c: CubeCase; alg?: string }) {
+  const state = caseState(c, 'FR', alg)
   const only = stickersFor(c, state)
-  return c.set === 'pll' || c.set === 'oll' || c.set === 'coll' ? <TopView state={state} only={only} /> : <CornerView state={state} only={only} />
+  return c.set === 'pll' || c.set === 'oll' || c.set === 'coll' ? <TopView state={state} only={only} arrows={c.set === 'pll'} /> : <CornerView state={state} only={only} />
 })

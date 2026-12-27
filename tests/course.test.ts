@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bonusOpen, currentStage, nextNew, STAGES, slotsFor } from '../src/course/plan.ts'
 import { averageOf, dueCases, levelOf, replay, type Solve } from '../src/course/progress.ts'
-import { lessonProblems, reviewProblems, today } from '../src/course/session.ts'
+import { lessonProblems, recognitionRound, reviewProblems, today } from '../src/course/session.ts'
 import { ALL_CASES, CASE_BY_ID } from '../src/data/index.ts'
 import type { EventBody, LogEvent } from '../src/store/events.ts'
 
@@ -69,6 +69,54 @@ describe('review', () => {
   it('undoing a rating removes it', () => {
     const e = got(T0)
     expect(replay([e, ev(T0 + 1, { type: 'remove', target: e.id })]).cases.get('pll-t')).toBeUndefined()
+  })
+})
+
+describe('recognizing', () => {
+  const seen = (at: number, caseId: string, known: boolean, ms = 900) => ev(at, { type: 'recognize', caseId, ms, known })
+  const tick = (caseId: string, at = T0) => ev(at, { type: 'known', caseId, known: true })
+  const four = ['pll-t', 'pll-ua', 'oll-27', 'oll-45']
+
+  it('waits until you know four cases', () => {
+    expect(today(replay(four.slice(0, 3).map((id) => tick(id))), T0).recognize).toBe(null)
+    expect(today(replay(four.map((id) => tick(id))), T0).recognize).toBe('todo')
+  })
+  it('only shows PLL and OLL cases you know, each once', () => {
+    const round = recognitionRound(replay([...four, 'f2l-3', 'f2l-4'].map((id) => tick(id))), 'a')
+    expect(round.map((f) => f.caseId).sort()).toEqual([...four].sort())
+  })
+  it('is done for the day after one round', () => {
+    const log = [...four.map((id) => tick(id)), ...four.map((id, i) => seen(T0 + i, id, true))]
+    expect(today(replay(log), T0 + 60_000).recognize).toBe('done')
+    expect(today(replay(log), T0 + DAY).recognize).toBe('todo')
+  })
+  it('learning another case the same day keeps it done', () => {
+    const log = [...four.map((id) => tick(id)), ...four.map((id, i) => seen(T0 + i, id, true)), ev(T0 + 9000, { type: 'learned', caseId: 'pll-y' })]
+    expect(today(replay(log), T0 + 60_000)).toMatchObject({ recognize: 'done', round: 5 })
+    expect(today(replay(log), T0 + DAY).recognize).toBe('todo')
+  })
+  it('brings back what you missed, never saw, or were slow at', () => {
+    const many = ALL_CASES.filter((c) => c.set === 'pll').map((c) => c.id)
+    const [missed, unseen, slow, ...quick] = many
+    const p = replay([...many.map((id) => tick(id)), seen(T0, missed, false), ...[0, 1, 2].map((i) => seen(T0 + i, slow, true, 6000)), ...quick.map((id) => seen(T0, id, true, 500))])
+    for (const s of ['a', 'b', 'c', 'd', 'e', 'f']) {
+      const ids = recognitionRound(p, s).map((f) => f.caseId)
+      expect(ids).toHaveLength(10)
+      expect(ids).toEqual(expect.arrayContaining([missed, unseen, slow]))
+    }
+  })
+  it('a miss makes the case due today, and reviewing it clears that', () => {
+    const start = [tick('pll-t'), ev(T0, { type: 'attempt', caseId: 'pll-t', rating: 'got', mode: 'review' })]
+    expect(dueCases(replay(start), T0 + 1000)).toEqual([])
+    const missed = [...start, seen(T0 + 2000, 'pll-t', false)]
+    expect(dueCases(replay(missed), T0 + 3000)).toEqual(['pll-t'])
+    const after = replay([...missed, ev(T0 + 4000, { type: 'attempt', caseId: 'pll-t', rating: 'got', mode: 'review' })])
+    expect(dueCases(after, T0 + 5000)).toEqual([])
+    expect(dueCases(after, T0 + 60 * DAY)).toEqual(['pll-t'])
+  })
+  it('knowing it on sight never moves a review', () => {
+    const due = (log: LogEvent[]) => replay(log).cases.get('pll-t')!.card!.due.getTime()
+    expect(due([tick('pll-t'), seen(T0 + 5, 'pll-t', true)])).toBe(due([tick('pll-t')]))
   })
 })
 

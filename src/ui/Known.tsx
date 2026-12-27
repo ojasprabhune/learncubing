@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { bonusOpen } from '../course/plan.ts'
 import { inReview } from '../course/progress.ts'
 import { SETS } from '../data/index.ts'
 import type { EventBody } from '../store/events.ts'
@@ -10,7 +11,7 @@ import { go } from './router.ts'
 /** Tick what you already know. Shown first to anyone new. */
 export function Known({ first }: { first?: boolean }) {
   const p = useProgress()
-  const sets = SETS.filter((s) => s.id === 'pll' || s.id === 'oll' || (!first && s.id !== 'adv'))
+  const sets = SETS.filter((s) => s.id === 'pll' || s.id === 'oll' || s.id === 'f2l' && !first || (!first && bonusOpen(p) && (s.id === 'coll' || s.id === 'wv')))
   // Only what you touched, so logging in partway never undoes what was saved before.
   const [touched, setTouched] = useState(() => new Map<string, boolean>())
   const isOn = (id: string) => touched.get(id) ?? inReview(p.cases.get(id))

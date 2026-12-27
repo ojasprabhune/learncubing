@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { applyMove, SOLVED } from '../cube/cube.ts'
 import { invertMove } from '../cube/alg.ts'
+import { chunk } from '../cube/chunks.ts'
 import { CASE_BY_ID } from '../data/index.ts'
 import type { Mode } from '../course/session.ts'
 import { recent } from '../course/progress.ts'
@@ -9,7 +10,7 @@ import type { Problem, ProblemSpec } from '../problems/problem.ts'
 import type { EventBody, Rating } from '../store/events.ts'
 import { add, askPassword, set, useProgress, useSetting, useStore } from '../store/store.ts'
 import type { Cube3D } from '../view/Cube3D.ts'
-import { Choice, Digits, Moves, seconds, Title, useKeys } from './bits.tsx'
+import { Chunks, Choice, Digits, Moves, seconds, Title, useKeys } from './bits.tsx'
 import { CubeView } from './CubeView.tsx'
 
 type SetupMode = 'camera' | 'auto' | 'letters'
@@ -17,14 +18,16 @@ type Phase = 'setup' | 'ready' | 'timing' | 'rate' | 'done'
 const SETUP_MODES: readonly (readonly [SetupMode, string])[] = [['auto', 'Auto'], ['letters', 'Letters']]
 const RATINGS: readonly (readonly [Rating, string])[] = [['got', 'Got it'], ['slow', 'Slow'], ['forgot', 'Forgot']]
 
+const WORDS = Object.fromEntries(RATINGS) as Record<Rating, string>
+
 interface Row { names: string; ms: number; rating: Rating }
 
-export function Practice({ title, specs, mode, nextSpec, onDone, doneLabel, after }: {
+export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after }: {
   title: string
+  /** The title for one problem, when naming the case would give it away. */
+  titleAt?: (n: number) => string
   specs: ProblemSpec[]
   mode: Mode
-  /** For practice without an end. */
-  nextSpec?: (n: number) => ProblemSpec
   onDone: (rows: Row[]) => void
   doneLabel: string
   /** Where to go next, as [label, route]. The first is the main one. */
@@ -52,7 +55,7 @@ export function Practice({ title, specs, mode, nextSpec, onDone, doneLabel, afte
   const latest = useRef(0)
   latest.current = take
 
-  const specAt = useCallback((i: number) => specs[i] ?? nextSpec?.(i), [specs, nextSpec])
+  const specAt = useCallback((i: number): ProblemSpec | undefined => specs[i], [specs])
   const spec = specAt(n)
 
   useEffect(() => {
@@ -165,15 +168,14 @@ export function Practice({ title, specs, mode, nextSpec, onDone, doneLabel, afte
 
   if (phase === 'done') return <Summary title={title} rows={rows} label={doneLabel} after={after} />
 
-  const total = nextSpec ? null : specs.length
   const kind = !problem ? '' : problem.steps.length > 1 ? 'Chained' : 'One case'
   const reveal = shown || phase === 'rate'
 
   return (
     <div className="practice">
-      <Title>{title}</Title>
+      <Title>{titleAt?.(n) ?? title}</Title>
       <section className="cell count">
-        <strong><Digits>{String(n + 1)}</Digits>{total && <> / {total}</>}</strong>
+        <strong><Digits>{String(n + 1)}</Digits> / {specs.length}</strong>
         <span className="dim">{kind}</span>
       </section>
       <section className="cell stage">
@@ -210,7 +212,7 @@ export function Practice({ title, specs, mode, nextSpec, onDone, doneLabel, afte
                 return (
                   <li key={i} className={phase === 'rate' && i === ratings.length ? 'now' : ''}>
                     <div className="row"><strong>{c.name}</strong>{typical !== null && problem.steps.length === 1 && <span className="dim">usually {seconds(typical, 1)}</span>}{ratings[i] && <span>{RATINGS.find(([r]) => r === ratings[i])![1]}</span>}</div>
-                    <Moves moves={[...s.align, ...s.moves]} />
+                    <Chunks groups={[...(s.align.length ? [s.align] : []), ...chunk(s.moves)]} />
                   </li>
                 )
               })}
@@ -222,17 +224,17 @@ export function Practice({ title, specs, mode, nextSpec, onDone, doneLabel, afte
   )
 }
 
-function Summary({ title, rows, label, after }: { title: string; rows: Row[]; label: string; after: readonly (readonly [string, string])[] }) {
+export function Summary({ title, rows, label, after, words }: { title: string; rows: Row[]; label: string; words?: Record<Rating, string>; after: readonly (readonly [string, string])[] }) {
   const clean = rows.filter((r) => r.rating === 'got').length
   const { canSave } = useStore()
   return (
     <div className="cases">
       <Title>{title}</Title>
-      <section className="cell when"><strong>{clean} of {rows.length} clean</strong>{canSave ? <span className="dim">{label}</span> : <span className="dim">Not saved. <button className="link" onClick={() => void askPassword()}>Log in to keep this</button></span>}</section>
+      <section className="cell when"><strong>{clean} of {rows.length} {words ? 'known' : 'clean'}</strong>{canSave ? <span className="dim">{label}</span> : <span className="dim">Not saved. <button className="link" onClick={() => void askPassword()}>Log in to keep this</button></span>}</section>
       <nav className="tabs" aria-label="Next">{after.map(([text, to], i) => <a key={to} className={i === 0 ? 'cell solid' : 'cell'} href={`#/${to}`}>{text}</a>)}</nav>
       <table>
         <thead><tr><th scope="col" className="num">No.</th><th scope="col">Case</th><th scope="col">Result</th><th scope="col" className="r">Time</th></tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={i}><td className="num">{String(i + 1).padStart(2, '0')}</td><td>{r.names}</td><td className={r.rating === 'forgot' ? 'bad' : ''}>{RATINGS.find(([x]) => x === r.rating)![1]}</td><td className="r">{seconds(r.ms)}</td></tr>)}</tbody>
+        <tbody>{rows.map((r, i) => <tr key={i}><td className="num">{String(i + 1).padStart(2, '0')}</td><td>{r.names}</td><td className={r.rating === 'forgot' ? 'bad' : ''}>{(words ?? WORDS)[r.rating]}</td><td className="r">{seconds(r.ms)}</td></tr>)}</tbody>
       </table>
     </div>
   )

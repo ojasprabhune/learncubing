@@ -4,9 +4,9 @@ import { chainAround, type Pool } from '../problems/chain.ts'
 import type { Part, ProblemSpec } from '../problems/problem.ts'
 import { pickOne, seeded, shuffled } from '../problems/random.ts'
 import { nextNew, slotsFor } from './plan.ts'
-import { algKey, dayOf, dueCases, inReview, type Progress } from './progress.ts'
+import { algKey, dayOf, dueCases, inReview, recent, type Progress } from './progress.ts'
 
-export type Mode = 'lesson' | 'review' | 'free'
+export type Mode = 'lesson' | 'review'
 
 /** Use your algorithm if you swapped it, in the slot being practised. */
 export function withYourAlg(p: Progress, part: Part): Part {
@@ -65,13 +65,26 @@ export function reviewProblems(p: Progress, now: number, limit = 12): ProblemSpe
   return shuffled(dueCases(p, now).slice(0, limit), random).map((id, i) => ({ seed: `${seed}/${i}/${id}`, parts: [withYourAlg(p, slotted(id, slots, random))] }))
 }
 
-/** Endless practice over cases you choose. */
-export function freeProblem(p: Progress, ids: string[], n: number, chain: boolean, seed: string): ProblemSpec {
-  const random = seeded(`${seed}/${n}`)
-  const slots = slotsFor(p)
-  const part = slotted(pickWeighted(p, ids, random), slots, random)
-  const parts = chain ? chainAround(part, learnedPool(p, ids), random, slots) : [part]
-  return { seed: `${seed}/${n}`, parts: parts.map((x) => withYourAlg(p, x)) }
+/** One case to recognize: a random turn of the top, seen from a random side. */
+export interface Flash { caseId: string; top: number; side: number }
+export const ROUND = 10
+/** Fewer than this and there's nothing to tell apart. */
+const ENOUGH = 4
+
+/** The PLL and OLL cases you know. Those are the ones a solve gives you a second to recognize. */
+const spottable = (p: Progress) => { const { pll, oll } = learnedPool(p); return [...pll, ...oll] }
+
+/** Ten cases, starting from the ones you missed, never saw, or took longest over. */
+export function recognitionRound(p: Progress, seed: string): Flash[] {
+  const random = seeded(`recognize/${seed}`)
+  const have = spottable(p)
+  const ids = have.length >= ENOUGH ? have : [...CASE_BY_ID.values()].filter((c) => c.set === 'pll').map((c) => c.id)
+  const need = (id: string) => {
+    const c = p.cases.get(id)
+    return (c?.unspotted ? 3 : 0) + (c?.spotted.length ? Math.min(2, recent(c.spotted)! / 1500) : 2) + random() * 1.5
+  }
+  const picked = ids.map((id) => [need(id), id] as const).sort((x, y) => y[0] - x[0]).slice(0, ROUND)
+  return shuffled(picked.map(([, id]) => id), random).map((caseId) => ({ caseId, top: Math.floor(random() * 4), side: Math.floor(random() * 4) }))
 }
 
 export interface Today {
@@ -79,7 +92,10 @@ export interface Today {
   /** Finished their lesson today. */
   learned: string[]
   fresh: string[]
-  drill: 'cross' | 'look' | 'sides'
+  /** Null until you know enough cases to tell apart. */
+  recognize: 'todo' | 'done' | null
+  /** How many cases a round has. */
+  round: number
 }
 
 /** What a 15 to 20 minute session holds today. */
@@ -88,7 +104,9 @@ export function today(p: Progress, now: number): Today {
   // A heavy review day gets one new case instead of two.
   const learned = [...p.cases].filter(([, c]) => c.learnedAt && dayOf(c.learnedAt) === dayOf(now)).map(([id]) => id)
   const count = Math.max(0, (due.length > 14 ? 1 : 2) - learned.length)
-  const drills = ['sides', 'cross', 'look'] as const
-  const doneBefore = p.drills.filter((d) => dayOf(d.at) !== dayOf(now)).map((d) => dayOf(d.at))
-  return { due, learned, fresh: nextNew(p, count), drill: drills[new Set(doneBefore).size % 3] }
+  const spot = spottable(p)
+  // A case learned since the round doesn't open it again.
+  const before = spot.filter((id) => !learned.includes(id)).length
+  const recognize = spot.length < ENOUGH ? null : (p.recognized.get(dayOf(now)) ?? 0) >= Math.min(ROUND, Math.max(ENOUGH, before)) ? 'done' : 'todo'
+  return { due, learned, fresh: nextNew(p, count), recognize, round: Math.min(ROUND, spot.length) }
 }

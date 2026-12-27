@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { parseAlg } from '../cube/alg.ts'
+import { chunk } from '../cube/chunks.ts'
 import type { Move } from '../cube/cube.ts'
 
 /** Moves in even columns, so your eye can find its place again. `at` marks the current one. */
@@ -11,6 +13,17 @@ export function Moves({ moves, at, big }: { moves: readonly Move[]; at?: number;
     </ol>
   )
 }
+
+/** An algorithm in the pieces you'd drill it in, each kept together on its line. */
+export function Chunks({ groups, at, big }: { groups: readonly (readonly Move[])[]; at?: number; big?: boolean }) {
+  let i = 0
+  return (
+    <div className={big ? 'chunks big' : 'chunks'}>
+      {groups.map((g, k) => <ol key={k}>{g.map((m) => { const n = i++; return <li key={n} className={at === undefined ? '' : n < at ? 'past' : n === at ? 'now' : ''} aria-current={n === at || undefined}>{m.replace("'", '′')}</li> })}</ol>)}
+    </div>
+  )
+}
+export const Alg = ({ text, at, big }: { text: string; at?: number; big?: boolean }) => <Chunks groups={chunk(parseAlg(text))} at={at} big={big} />
 
 export const seconds = (ms: number | null | undefined, digits = 2) => {
   if (ms === null || ms === undefined) return '–'

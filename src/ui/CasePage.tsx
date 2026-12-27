@@ -3,12 +3,14 @@ import { parseAlg } from '../cube/alg.ts'
 import { F2L_SLOTS, type F2LSlot } from '../cube/cases.ts'
 import { applyMoves, isSolved, SOLVED } from '../cube/cube.ts'
 import { checkAlg } from '../cube/verify.ts'
+import { pllCue } from '../course/cue.ts'
 import { algKey, inReview, recent } from '../course/progress.ts'
 import { CASE_BY_ID } from '../data/index.ts'
 import { add, useProgress, useSetting } from '../store/store.ts'
 import type { Cube3D } from '../view/Cube3D.ts'
 import { caseState, stickersFor } from '../view/mask.ts'
-import { Choice, Fact, Moves, seconds, Title, useKeys } from './bits.tsx'
+import { Alg, Choice, Fact, seconds, Title, useKeys } from './bits.tsx'
+import { CaseImage } from './CaseImage.tsx'
 import { CubeView } from './CubeView.tsx'
 
 const SLOT_NAMES: Record<F2LSlot, string> = { FR: 'Front right', FL: 'Front left', BL: 'Back left', BR: 'Back right' }
@@ -63,22 +65,23 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
   if (!c) return <p className="cell">No such case. <a href="#/cases">See all cases</a></p>
   const k = p.cases.get(c.id)
   const loops = repeats(alg)
+  const note = c.set === 'pll' ? pllCue(c, alg) : c.note
   const mine = p.algs.has(algKey(c.id, slot))
   const options = [standard, ...(slot === 'FR' ? c.alts : [])]
 
   return (
     <div className="practice case">
       <Title>{c.name}</Title>
-      <section className="cell count"><strong>{c.group}</strong>{lesson && <span className="dim">New case</span>}</section>
+      <section className="cell count"><strong>{c.group}</strong>{lesson && <span className="dim">New case</span>}{c.set === 'pll' && <span className="swaps"><CaseImage c={c} alg={alg} /></span>}</section>
       <section className="cell stage">
-        {c.note && <p className="note">{c.note}</p>}
+        {note && <p className="note">{note}</p>}
         <CubeView label={`3D cube showing ${c.name}`} onReady={(x) => { cube.current = x; setCubeReady(!!x) }} />
         <button className="link corner" onClick={(e) => { e.currentTarget.blur(); toggle() }}>{playing ? 'Pause' : at >= moves.length ? 'Play again' : 'Play'} <kbd>space</kbd></button>
       </section>
       <aside className="side">
         <section className="cell">
           <div className="row"><h2>Algorithm</h2>{at > 0 && <button className="link" onClick={reset}>Reset</button>}</div>
-          <Moves moves={moves} at={at || playing ? at : undefined} big />
+          <Alg text={alg} at={at || playing ? at : undefined} big />
           {c.slots && <Choice label="Slot" value={slot} options={F2L_SLOTS.map((s) => [s, SLOT_NAMES[s]] as const)} onChange={setSlot} />}
         </section>
         <section className="cell act">
@@ -97,9 +100,9 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
           <h2>Use a different algorithm</h2>
           <ul>
             {options.map((a) => (
-              <li key={a}><button aria-pressed={a === alg} onClick={() => add({ type: 'alg', caseId: c.id, ...(slot === 'FR' ? {} : { slot }), alg: a === standard ? null : a })}>{a.replaceAll("'", '′')}</button></li>
+              <li key={a}><button aria-pressed={a === alg} onClick={() => add({ type: 'alg', caseId: c.id, ...(slot === 'FR' ? {} : { slot }), alg: a === standard ? null : a })}><Alg text={a} /></button></li>
             ))}
-            {mine && !options.includes(alg) && <li><button aria-pressed>{alg.replaceAll("'", '′')}</button></li>}
+            {mine && !options.includes(alg) && <li><button aria-pressed><Alg text={alg} /></button></li>}
           </ul>
           <OwnAlg key={slot} onSave={(text) => add({ type: 'alg', caseId: c.id, ...(slot === 'FR' ? {} : { slot }), alg: text })} check={(t) => checkAlg(c, t, slot)} />
         </section>

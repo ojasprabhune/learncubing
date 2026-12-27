@@ -9,6 +9,7 @@ https://ojasprabhune.github.io/learncubing/
 ## What's in it
 
 - 214 cases: all of PLL, OLL and F2L, 28 advanced F2L tricks, COLL and Winter Variation
+- A daily round of cases to recognize, with the clock running from the moment each one appears
 - 12 practice problems per lesson, mixing in cases you already know
 - Setups that play turn by turn on a 3D cube, or as plain letters
 - Reviews scheduled with [FSRS](https://github.com/open-spaced-repetition/ts-fsrs)

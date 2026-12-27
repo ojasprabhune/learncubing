@@ -18,7 +18,8 @@ async function call<T>(token: string, path: string, init: RequestInit = {}): Pro
   if (!/^[\x20-\x7e]+$/.test(token)) throw new WrongPassword()
   let r: Response
   try {
-    r = await fetch(PATH + path, { ...init, headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) } })
+    // Long enough for a sleeping server to wake up, but not forever.
+    r = await fetch(PATH + path, { signal: init.keepalive ? undefined : AbortSignal.timeout(90_000), ...init, headers: { Authorization: `Bearer ${token}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) } })
   } catch {
     throw new Unreachable()
   }

@@ -16,6 +16,7 @@ const seed = async (page: Page, known: string[] = ['pll-t', 'pll-ua', 'pll-ub', 
 const screens = [
   ['visitor', '#/today', false], ['today', '#/today', true], ['cases-pll', '#/cases/pll', true], ['cases-f2l', '#/cases/f2l', true], ['case', '#/case/pll-t', true],
   ['learn-f2l', '#/learn/f2l-5', true], ['learn-adv', '#/learn/adv-2', true], ['practice', '#/practice/pll-y', true], ['timer', '#/timer', true], ['settings', '#/settings', true],
+  ['cases-oll', '#/cases/oll', true], ['case-ub', '#/case/pll-ub', true], ['case-na', '#/case/pll-na', true],
 ] as const
 
 for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
@@ -74,5 +75,27 @@ for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phon
     await page.getByRole('heading', { name: 'What do you know?' }).waitFor()
     await page.waitForTimeout(500)
     await page.screenshot({ path: `test-results/screens/${size}-start.png` })
+  })
+}
+
+for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`${size} recognizing`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await seed(page)
+    await page.goto('about:blank')
+    await page.goto('./#/recognize')
+    await page.waitForTimeout(700)
+    await page.screenshot({ path: `test-results/screens/${size}-recognize-ready.png` })
+    await page.keyboard.press('Space')
+    await page.waitForTimeout(500)
+    await page.screenshot({ path: `test-results/screens/${size}-recognize-looking.png` })
+    // Answer until a PLL comes up, for the picture with arrows and a cue.
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Space')
+      if (/perm/.test((await page.getByRole('heading', { level: 1 }).textContent())!)) break
+      await page.keyboard.press('1')
+    }
+    await page.waitForTimeout(200)
+    await page.screenshot({ path: `test-results/screens/${size}-recognize-answer.png` })
   })
 }

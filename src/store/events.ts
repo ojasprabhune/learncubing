@@ -7,7 +7,7 @@ export type Rating = 'got' | 'slow' | 'forgot'
 
 export type EventBody =
   /** One case solved in a problem. ms is missing when it wasn't timed alone. */
-  | { type: 'attempt'; caseId: string; slot?: F2LSlot; rating: Rating; ms?: number; mode: 'lesson' | 'review' | 'free' }
+  | { type: 'attempt'; caseId: string; slot?: F2LSlot; rating: Rating; ms?: number; mode: 'lesson' | 'review' }
   /** You ticked a case as already known, or unticked it. */
   | { type: 'known'; caseId: string; known: boolean }
   /** You finished a case's lesson. */
@@ -16,8 +16,8 @@ export type EventBody =
   | { type: 'alg'; caseId: string; slot?: F2LSlot; alg: string | null }
   /** A full timed solve. Splits are the times you reached cross, F2L and OLL. */
   | { type: 'solve'; ms: number; scramble: string; splits?: number[]; penalty?: 2 | 'dnf' }
-  /** Result of a skill drill. Lower or higher is better depending on the drill. */
-  | { type: 'drill'; drill: 'cross' | 'look' | 'sides'; score: number; detail?: string }
+  /** A case shown with the clock already running. ms is how long until you knew what to do. */
+  | { type: 'recognize'; caseId: string; ms: number; known: boolean }
   | { type: 'remove'; target: string }
   | { type: 'setting'; key: string; value: unknown }
   | { type: 'session' }

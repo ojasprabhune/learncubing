@@ -7,6 +7,8 @@ export class FakeServer {
   rows: { id: string }[] = []
   password = PASSWORD
   down = false
+  /** Takes this long to answer, like a server waking up. */
+  delay = 0
   /** Every request that got through or was refused. */
   calls: { method: string; ok: boolean; count: number }[] = []
 
@@ -15,6 +17,7 @@ export class FakeServer {
       const request = route.request()
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type' }
       if (this.down) return route.abort()
+      if (this.delay) await new Promise((r) => setTimeout(r, this.delay))
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 200, headers })
       const allowed = request.headers().authorization === `Bearer ${this.password}`
       const sent = request.method() === 'POST' ? (request.postDataJSON() as { events: { id: string }[] }).events : []

@@ -1,6 +1,6 @@
 import { invertAlg, parseAlg } from '../cube/alg.ts'
 import { F2L_SLOTS, openSlots, PAIR_HOMES, pieceSlots, type F2LSlot } from '../cube/cases.ts'
-import { SLOTS, stateBefore, type State } from '../cube/cube.ts'
+import { applyMoves, SLOTS, stateBefore, type State } from '../cube/cube.ts'
 import type { CubeCase } from '../data/index.ts'
 
 const all = [...SLOTS.keys()]
@@ -12,6 +12,10 @@ const isCorner = (i: number) => SLOTS[i].pos.every((v) => v !== 0)
 
 export const caseState = (c: CubeCase, slot: F2LSlot = 'FR', alg?: string): State =>
   stateBefore(invertAlg(parseAlg(alg ?? (slot === 'FR' ? c.alg : c.slots![slot]))))
+
+/** A case as it might turn up mid-solve: the top turned some amount, seen from some side. */
+export const flashState = (c: CubeCase, { top, side }: { top: number; side: number }): State =>
+  applyMoves(caseState(c), [...['', 'U', 'U2', "U'"].slice(top, top + 1), ...['', 'y', 'y2', "y'"].slice(side, side + 1)].filter(Boolean))
 
 /** The stickers that matter for recognising a case, by home slot. The rest are drawn gray. */
 export function stickersFor(c: CubeCase, state: State): Set<number> | undefined {

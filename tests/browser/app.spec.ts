@@ -1,6 +1,9 @@
 // The app used the way a person would use it, in real Chrome.
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { ALL_CASES } from '../../src/data/index.ts'
+import { faceAt } from '../../src/cube/cube.ts'
+import { flashState, stickersFor } from '../../src/view/mask.ts'
 import { FakeServer, loggedIn } from './server.ts'
 
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
@@ -58,6 +61,9 @@ test('checklist, lesson, 12 problems, reload, export, import', async ({ page, br
   for (let i = 1; i <= 12; i++) {
     await expect(page.locator('.count')).toContainText(`/ 12`)
     await expect(page.locator('.count .digits')).toHaveAttribute('aria-label', String(i))
+    // Naming the case is fine while it's the only one, but not once others are mixed in.
+    if (i <= 5) await heading(page, name)
+    if (i >= 10) await heading(page, 'Mixed')
     counts.push(await solveOne(page, i === 3 ? '3' : '1'))
   }
   expect(counts.slice(0, 9)).toEqual(Array(9).fill(1))
@@ -149,7 +155,7 @@ test('swapping an algorithm checks it first, then uses it', async ({ page }) => 
   await expect(page.getByRole('status')).toHaveText('Checked. It solves this case.')
   await page.getByRole('button', { name: 'Use it' }).click()
   await page.reload()
-  await expect(page.locator('.moves.big li').first()).toHaveText('F')
+  await expect(page.locator('.chunks.big li').first()).toHaveText('F')
   await page.goto('./#/practice/pll-y')
   await page.getByRole('button', { name: 'Letters' }).click()
   await solveOne(page, '1')
@@ -212,4 +218,81 @@ test('the cube shows the case however fast you press space', async ({ page }) =>
   })
   await expect.poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen.length), { timeout: 15_000 }).toBeGreaterThanOrEqual(8)
   for (const s of await page.evaluate(() => (window as unknown as { seen: string[] }).seen)) expect(s).not.toMatch(SOLVED)
+})
+
+test('recognizing: the clock starts with the case, misses come back in review', async ({ page }) => {
+  await begin(page, ['T perm', 'Ua perm', 'Y perm', 'OLL 27', 'OLL 45'])
+  await page.locator('.line.lead').filter({ hasText: 'Recognize' }).click()
+  await heading(page, 'Recognize')
+  await expect(page.locator('.count')).toContainText('/ 5')
+  await page.keyboard.press('Space')
+  const names: string[] = []
+  for (let i = 0; i < 5; i++) {
+    await expect(page.locator('.count .digits')).toHaveAttribute('aria-label', String(i + 1))
+    // Nothing on screen may name the case yet.
+    await heading(page, 'Recognize')
+    await expect(page.locator('.answer')).toHaveCount(0)
+    const drawn = await stickers(page)
+    await page.waitForTimeout(120)
+    await page.keyboard.press('Space')
+    const name = (await page.getByRole('heading', { level: 1 }).textContent())!
+    names.push(name)
+    const c = ALL_CASES.find((x) => x.name === name)!
+    // What was drawn has to be the case it says it was, from one of the 16 ways it can turn up.
+    const ways = [0, 1, 2, 3].flatMap((top) => [0, 1, 2, 3].map((side) => {
+      const state = flashState(c, { top, side })
+      const only = stickersFor(c, state)
+      return [...state].map((home, slot) => (!only || only.has(home) ? faceAt(state, slot) : 'muted')).join('')
+    }))
+    expect(ways, name).toContain(drawn)
+    const ms = Number(await page.locator('.act .digits').getAttribute('aria-label'))
+    expect(ms).toBeGreaterThan(0.1)
+    expect(ms).toBeLessThan(1.5)
+    await expect(page.locator('.answer .chunks')).toBeVisible()
+    await page.keyboard.press(i === 2 ? '2' : '1')
+  }
+  expect(new Set(names).size).toBe(5)
+  await expect(page.getByText('4 of 5 known')).toBeVisible()
+  await nav(page, 'Today')
+  await expect(page.locator('.line.done').filter({ hasText: 'Recognize' })).toContainText('Done for today')
+  await expect(page.locator('.line').filter({ hasText: 'Review' })).toContainText('1 case due')
+  await nav(page, 'Cases')
+  await page.reload()
+  await page.goto('./#/today')
+  await expect(page.locator('.line').filter({ hasText: 'Review' })).toContainText('1 case due')
+})
+
+test('recognizing works by tapping', async ({ page }) => {
+  await begin(page, ['T perm', 'Ua perm', 'Y perm', 'OLL 27'])
+  await page.goto('./#/recognize')
+  await page.getByRole('button', { name: /^Start/ }).click()
+  await page.waitForTimeout(100)
+  await page.locator('.stage').click()
+  await page.getByRole('button', { name: /Knew it/ }).click()
+  await expect(page.locator('.count .digits')).toHaveAttribute('aria-label', '2')
+  await page.locator('button.clock').click()
+  await page.getByRole('button', { name: /Missed/ }).click()
+  await expect(page.locator('.count .digits')).toHaveAttribute('aria-label', '3')
+})
+
+test('a new browser waits for your progress instead of starting you over', async ({ page }) => {
+  const server = await new FakeServer().attach(page)
+  server.delay = 1500
+  server.rows.push(...['pll-t', 'pll-ua', 'oll-27', 'oll-45'].map((caseId, i) => ({ id: `00000000-0000-4000-8000-00000000000${i}`, at: 1_700_000_000_000 + i, type: 'known', caseId, known: true })))
+  await loggedIn(page)
+  await page.goto('./#/practice/pll-y')
+  await expect(page.getByRole('status')).toContainText('Getting your progress')
+  await page.goto('./#/today')
+  await expect(page.getByRole('heading', { name: 'What do you know?' })).toHaveCount(0)
+  await heading(page, 'Today')
+  await expect(page.locator('.line').filter({ hasText: 'Recognize' })).toBeVisible()
+})
+
+test('pictures stay inside their boxes on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await begin(page, ['T perm'])
+  await page.goto('./#/case/pll-t')
+  const [box, pic] = await Promise.all([page.locator('.count').boundingBox(), page.locator('.swaps svg').boundingBox()])
+  expect(pic!.y).toBeGreaterThanOrEqual(box!.y)
+  expect(pic!.y + pic!.height).toBeLessThanOrEqual(box!.y + box!.height)
 })

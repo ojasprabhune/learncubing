@@ -99,18 +99,18 @@ main > div > .stage-foot { display: grid; grid-template-columns: subgrid; }
 table { border-collapse: collapse; width: 100%; background: var(--bg); font-variant-numeric: tabular-nums; }
 th { font-weight: 400; text-align: left; }
 th.r { text-align: right; }
-th, td { padding: 0 calc(2 * var(--u)) 0 0; height: calc(6 * var(--u)); vertical-align: middle; white-space: nowrap; }
+th, td { padding: 0 calc(2 * var(--u)) 0 0; height: calc(9 * var(--u)); vertical-align: middle; white-space: nowrap; }
 th:last-child, td:last-child { padding-right: calc(2 * var(--u)); }
 thead th { color: var(--dim); height: calc(5 * var(--u)); border-bottom: 1px solid var(--line); }
 .num { width: calc(8 * var(--u)); padding-left: calc(2 * var(--u)); color: var(--dim); }
-td.pic, th.pic { width: calc(8 * var(--u)); }
-td.pic svg { width: calc(5 * var(--u)); height: calc(5 * var(--u)); }
-.group th { padding-left: calc(16 * var(--u)); font-weight: 500; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); height: calc(5 * var(--u)); }
+td.pic, th.pic { width: calc(10 * var(--u)); }
+td.pic svg { width: calc(7 * var(--u)); height: calc(7 * var(--u)); }
+.group th { padding-left: calc(18 * var(--u)); font-weight: 500; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); height: calc(5 * var(--u)); }
 thead + tbody .group th { border-top: 0; }
 tbody tr:not(.group) { cursor: pointer; }
 .cases tbody tr:not(.group):hover { background: #1b1b1a; }
 td.alg { white-space: normal; }
-td.alg, .swap ul button, .join input { word-spacing: 0.22em; }
+.join input { word-spacing: 0.22em; }
 
 /* Marking what you know */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(12 * var(--u)), 1fr)); gap: 1px; background: var(--bg); overflow: hidden; }
@@ -137,6 +137,19 @@ main > div > .side { grid-column: span 4; display: grid; gap: 1px; align-content
 .moves .past { color: #5c5c59; }
 .moves .now { background: var(--ink); color: var(--bg); }
 .moves:not(.big) .now { margin-inline: -4px; padding-inline: 4px; }
+/* An algorithm in pieces. The rule under each one is what holds it together. */
+.chunks { display: flex; flex-wrap: wrap; gap: 0 calc(1.75 * var(--u)); }
+.chunks ol { display: flex; gap: 0.32em; white-space: nowrap; }
+.chunks .past { color: #5c5c59; }
+.chunks .now { background: var(--ink); color: var(--bg); }
+.chunks.big { font-size: 28px; line-height: 40px; letter-spacing: -0.01em; gap: calc(1.5 * var(--u)) calc(2.5 * var(--u)); }
+.chunks.big ol { border-bottom: 1px solid var(--dim); gap: 0; margin-inline: -5px; }
+.chunks.big li { padding-inline: 5px; }
+.answer .chunks:not(.big) { font-size: 20px; line-height: 32px; }
+.swaps { position: absolute; right: calc(1.5 * var(--u)); top: 50%; translate: 0 -50%; width: calc(10 * var(--u)); height: calc(10 * var(--u)); }
+.count { position: relative; }
+.shown { display: grid; grid-template-columns: calc(14 * var(--u)) 1fr; gap: calc(2 * var(--u)); align-items: center; }
+.shown svg { height: calc(14 * var(--u)); }
 .hold { min-height: calc(10 * var(--u)); }
 .act { min-height: calc(12 * var(--u)); }
 .act:empty { display: none; }
@@ -205,6 +218,7 @@ input[type='range']::-moz-range-thumb { width: var(--u); height: calc(3 * var(--
   .line:not(:has(.pic)) .word, .line:not(:has(.go)) .detail { grid-column: 1 / -1; }
   .line .detail, .line .go { width: auto; align-items: center; }
   .cube { position: relative; height: 46dvh; }
+  .count:has(.swaps) { min-height: calc(13 * var(--u)); }
   .case .note { position: static; max-width: none; padding: calc(1.5 * var(--u)) calc(1.5 * var(--u)) 0; }
   .corner, .note { left: calc(1.5 * var(--u)); margin-left: calc(1.5 * var(--u)); }
   .note { margin-left: 0; }
