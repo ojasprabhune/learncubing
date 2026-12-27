@@ -39,7 +39,7 @@ describe('webcam tracker', () => {
     expect(trial.falseAlarms).toBe(0)
   })
 
-  it('moves on within a third of a second of a turn, using well under a frame's time', () => {
+  it('moves on within a third of a second of a turn, using well under a frame of time', () => {
     const trial = follow(SETUP, 9, 0.2, learned.palette, 0)
     const sorted = [...trial.delays].sort((a, b) => a - b)
     expect(sorted).toHaveLength(SETUP.length)
