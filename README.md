@@ -21,6 +21,8 @@ https://ojasprabhune.github.io/learncubing/
     npm install
     npm run dev
 
+The browser tests use their own copy of Chrome: `npx playwright install chromium`.
+
 ## How the algorithms are checked
 
 `npm test` builds every case from the rules of the cube rather than from a list,

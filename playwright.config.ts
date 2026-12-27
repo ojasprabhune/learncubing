@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: 'line',
   use: {
     baseURL: `http://localhost:${port}/learncubing/`,
-    channel: 'chrome',
+    channel: 'chromium',
     viewport: { width: 1440, height: 900 },
     launchOptions: { args: ['--use-angle=metal', '--enable-gpu'] },
   },
