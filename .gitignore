@@ -6,3 +6,5 @@ test-results/
 playwright-report/
 # Webcam clips are private and stay on this Mac.
 clips/
+# Made-up webcam recordings for the browser tests.
+.cache/

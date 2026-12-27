@@ -11,11 +11,14 @@ import type { EventBody, Rating } from '../store/events.ts'
 import { add, askPassword, set, useProgress, useSetting, useStore } from '../store/store.ts'
 import type { Cube3D } from '../view/Cube3D.ts'
 import { Chunks, Choice, Digits, Moves, seconds, Title, useKeys } from './bits.tsx'
+import { Camera } from '../vision/camera.ts'
+import { CameraPanel } from './CameraPanel.tsx'
 import { CubeView } from './CubeView.tsx'
+import { useCamera } from './useCamera.ts'
 
 type SetupMode = 'camera' | 'auto' | 'letters'
 type Phase = 'setup' | 'ready' | 'timing' | 'rate' | 'done'
-const SETUP_MODES: readonly (readonly [SetupMode, string])[] = [['auto', 'Auto'], ['letters', 'Letters']]
+const SETUP_MODES: readonly (readonly [SetupMode, string])[] = [['auto', 'Auto'], ['letters', 'Letters'], ...(Camera.available ? [['camera', 'Camera'] as const] : [])]
 const RATINGS: readonly (readonly [Rating, string])[] = [['got', 'Got it'], ['slow', 'Slow'], ['forgot', 'Forgot']]
 
 const WORDS = Object.fromEntries(RATINGS) as Record<Rating, string>
@@ -47,6 +50,8 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
   const [ratings, setRatings] = useState<Rating[]>([])
   const [rows, setRows] = useState<Row[]>([])
   const [take, setTake] = useState(0)
+  const [skips, setSkips] = useState(0)
+  const [quiet, setQuiet] = useState(false)
   const cube = useRef<Cube3D | null>(null)
   const [cubeReady, setCubeReady] = useState(false)
   const startedAt = useRef(0)
@@ -77,6 +82,11 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
   }, [])
 
 
+  const following = setupMode === 'camera' && phase === 'setup' && !!problem
+  const cam = useCamera(setupMode === 'camera', following ? problem!.setup : null, take * 1000 + skips, at)
+  const strays = following && cam.status === 'following' ? cam.report?.wrong ?? [] : []
+  const strayKey = strays.join(' ')
+
   const turnMs = Math.round(Math.min(260, 120 + pause * 260))
   const forward = useCallback(async () => {
     if (!problem || turning.current || at >= problem.setup.length) return
@@ -103,12 +113,38 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
     if (!problem || phase !== 'setup' || !cubeReady) return
     if (at >= problem.setup.length) { setPhase('ready'); return }
     if (setupMode === 'letters') return
+    // After a wrong turn the arrow shows how to undo it instead.
+    if (strayKey) return
     cube.current?.showArrow(problem.setup[at])
     if (setupMode !== 'auto' || !playing) return
     // The first turn waits longer, so you can get your hands in place.
     const t = setTimeout(() => void forward(), at === 0 ? 1400 : pause * 1000)
     return () => clearTimeout(t)
-  }, [problem, phase, at, setupMode, playing, pause, forward, cubeReady])
+  }, [problem, phase, at, setupMode, playing, pause, forward, cubeReady, strayKey])
+
+  // The camera saw the next turn made: the cube on screen makes it too.
+  useEffect(() => {
+    if (following && cam.status === 'following' && !strayKey && cam.report && cam.report.done > at) void forward()
+  }, [following, cam.status, cam.report, strayKey, at, forward])
+  // The camera saw a wrong turn: that side flashes red, then a green arrow shows the undo.
+  useEffect(() => {
+    if (!strayKey || !cubeReady) return
+    const bad = strayKey.split(' ').at(-1)!
+    cube.current?.flash(bad, 'wrong')
+    const t = setTimeout(() => cube.current?.showArrow(invertMove(bad), 'go'), 650)
+    return () => clearTimeout(t)
+  }, [strayKey, cubeReady])
+  // Nothing has changed for a while: offer a way to carry on.
+  useEffect(() => {
+    setQuiet(false)
+    if (!following || cam.status !== 'following') return
+    const t = setTimeout(() => setQuiet(true), 7000)
+    return () => clearTimeout(t)
+  }, [following, cam.status, at, take, strayKey])
+  // After "I did that turn", follow again from the new place, once the count has caught up.
+  const [resume, setResume] = useState(false)
+  const skip = async () => { await forward(); setResume(true) }
+  useEffect(() => { if (resume) { setResume(false); setSkips((n) => n + 1) } }, [resume])
 
   const skipToCase = () => {
     if (!problem) return
@@ -190,6 +226,7 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
           {problem ? <Moves moves={problem.setup} at={setupMode === 'letters' && phase === 'setup' ? undefined : at} big /> : <div className="moves big hold" />}
           <Choice label="How to follow the setup" value={setupMode} options={SETUP_MODES} onChange={(v) => { set('setupMode', v); restart() }} />
         </section>}
+        {setupMode === 'camera' && <CameraPanel cam={cam} active={following} stuck={quiet && !strayKey} onSkip={() => void skip()} />}
         <section className="cell act">
           {phase === 'setup' && setupMode === 'letters' && <button className="solid" onClick={skipToCase}>Setup done <kbd>space</kbd></button>}
           {phase === 'ready' && <button className="solid" onClick={start}>Solve <kbd>space</kbd></button>}
