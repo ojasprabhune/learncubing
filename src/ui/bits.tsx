@@ -43,11 +43,15 @@ export function useKeys(handler: (e: KeyboardEvent, up: boolean) => void) {
   const ref = useRef(handler)
   ref.current = handler
   useEffect(() => {
+    let took = ''
     const on = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (document.querySelector('dialog[open]')) return
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
+      if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return
+      // Holding a key sends it over and over. If the first one was ours, the rest mustn't scroll the page.
+      if (e.repeat) { if (took === e.key) e.preventDefault(); return }
       ref.current(e, e.type === 'keyup')
+      if (e.type === 'keydown') took = e.defaultPrevented ? e.key : ''
     }
     addEventListener('keydown', on)
     addEventListener('keyup', on)

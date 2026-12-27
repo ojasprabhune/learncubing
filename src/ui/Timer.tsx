@@ -47,6 +47,8 @@ export function Timer() {
   useKeys((e, up) => { if (e.key === ' ') { e.preventDefault(); if (up) release(); else press() } })
 
   const last = p.solves.at(-1)
+  const idle = phase === 'idle'
+  const hide = (show: boolean) => (show ? 'dim' : 'dim off')
   const best = p.solves.reduce((b, s) => (s.penalty === 'dnf' ? b : Math.min(b, s.ms + (s.penalty === 2 ? 2000 : 0))), Infinity)
   const withSplits = p.solves.filter((s) => s.splits?.length === 3 && s.penalty !== 'dnf').slice(-12)
   const parts = withSplits.length ? PARTS.map((_, i) => withSplits.reduce((sum, s) => { const m = [0, ...s.splits!, s.ms]; return sum + m[i + 1] - m[i] }, 0) / withSplits.length) : null
@@ -61,16 +63,16 @@ export function Timer() {
       <section className="cell face" onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('button,a')) press() }} onPointerUp={release} onPointerCancel={release}>
         <div className="float">
         <p className="huge">{phase === 'running' ? <Running from={from.current} /> : phase === 'idle' && last ? <Digits>{shownTime(last)}</Digits> : <Digits>0.00</Digits>}</p>
-        {phase === 'running' && splitting && <p className="big-label">{PARTS[marks.length]}</p>}
-        {phase !== 'running' && <p className="dim">{phase === 'armed' ? 'Let go to start' : TOUCH ? 'Hold here, let go to start' : 'Hold space, let go to start'}{splitting && phase === 'idle' ? '. Tap again after cross, F2L and OLL.' : ''}</p>}
-        {phase === 'idle' && last && !canSave && <p className="dim">Not saved. <button className="link" onClick={() => void askPassword()}>Log in to keep your times</button></p>}
-        {phase === 'idle' && last && (
-          <p className="row tight">
-            <button className="link" onClick={() => redo(last, last.penalty === 2 ? undefined : 2)}>{last.penalty === 2 ? 'Remove +2' : '+2'}</button>
-            <button className="link" onClick={() => redo(last, last.penalty === 'dnf' ? undefined : 'dnf')}>{last.penalty === 'dnf' ? 'Remove DNF' : 'DNF'}</button>
-            <button className="link" onClick={() => add({ type: 'remove', target: last.id })}>Delete</button>
+        <div className="under">
+          {phase === 'running' && splitting && <p className="big-label">{PARTS[marks.length]}</p>}
+          <p className={hide(phase !== 'running')}>{phase === 'armed' ? 'Let go to start' : TOUCH ? 'Hold here, let go to start' : 'Hold space, let go to start'}{splitting && phase === 'idle' ? '. Tap again after cross, F2L and OLL.' : ''}</p>
+          {last && !canSave && <p className={hide(idle)}>Not saved. <button className="link" onClick={() => void askPassword()}>Log in to keep your times</button></p>}
+          <p className={`row tight ${idle && last ? '' : 'off'}`}>
+            <button className="link" onClick={() => last && redo(last, last.penalty === 2 ? undefined : 2)}>{last?.penalty === 2 ? 'Remove +2' : '+2'}</button>
+            <button className="link" onClick={() => last && redo(last, last.penalty === 'dnf' ? undefined : 'dnf')}>{last?.penalty === 'dnf' ? 'Remove DNF' : 'DNF'}</button>
+            <button className="link" onClick={() => last && add({ type: 'remove', target: last.id })}>Delete</button>
           </p>
-        )}
+        </div>
         </div>
       </section>
       <aside className="side">

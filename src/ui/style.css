@@ -119,13 +119,13 @@ td.alg { white-space: normal; }
 .stick { position: sticky; bottom: 0; }
 
 /* Practice and case pages: the cube takes the room */
-.practice { grid-template-rows: auto 1fr; min-height: calc(100dvh - 13 * var(--u)); }
+.practice { grid-template-rows: auto 1fr; min-height: calc(100dvh - 13 * var(--u) - 2px); }
 .practice h1 { font-size: clamp(40px, 4.6vw, 72px); }
 main > div > .stage { grid-column: span 8; position: relative; min-height: calc(50 * var(--u)); padding: 0; }
 main > div > .side { grid-column: span 4; display: grid; gap: 1px; align-content: start; background: var(--bg); }
 .side > .cell { box-shadow: 0 1px 0 var(--line); display: grid; gap: calc(2 * var(--u)); align-content: start; }
 /* As tall as the window leaves room for, and it stays put while a long side column scrolls. */
-.cube { position: sticky; top: 0; height: max(50 * var(--u), 100dvh - 26 * var(--u)); cursor: grab; }
+.cube { position: sticky; top: 0; height: max(50 * var(--u), 100dvh - 27 * var(--u)); cursor: grab; }
 .small-cube .cube { position: absolute; inset: 0; height: auto; }
 .cube:active { cursor: grabbing; }
 .note { position: absolute; left: calc(2 * var(--u)); top: calc(2 * var(--u)); max-width: 34ch; pointer-events: none; }
@@ -172,7 +172,7 @@ main > div > .side { grid-column: span 4; display: grid; gap: 1px; align-content
 .join input:focus { outline: none; }
 
 /* Timer */
-.timer { grid-template-rows: auto 1fr; min-height: calc(100dvh - 13 * var(--u)); }
+.timer { grid-template-rows: auto 1fr; min-height: calc(100dvh - 13 * var(--u) - 2px); }
 .scramble { display: flex; justify-content: space-between; gap: calc(4 * var(--u)); align-items: baseline; min-height: calc(8 * var(--u)); }
 .scramble .moves { font-size: 28px; line-height: 40px; gap: 0 calc(2 * var(--u)); }
 main > div > .face { grid-column: span 8; display: flex; align-items: flex-end; user-select: none; touch-action: none; min-height: calc(48 * var(--u)); }
@@ -181,7 +181,21 @@ main > div > .face { grid-column: span 8; display: flex; align-items: flex-end; 
 .big-label { font-size: 40px; line-height: 48px; }
 .timer.armed .huge { color: var(--go); }
 .timer.holding .huge { color: var(--dim); }
+/* Only the clock during a solve. The grid's own color is what draws the lines, so it goes too. */
+.timer.running { background: var(--bg); border-color: var(--bg); }
 .timer.running .side, .timer.running .scramble { visibility: hidden; }
+/* Lines under the clock hide rather than leave, so the clock never moves. */
+.under { position: relative; }
+.under .big-label { position: absolute; top: 0; left: 0; margin: 0; }
+.off { visibility: hidden; }
+/* On a short window the list of solves gets cut off instead of the page scrolling. */
+@media (min-width: 821px) {
+  .timer .side { display: flex; flex-direction: column; height: 0; min-height: 100%; overflow: hidden; }
+  .timer .side > * { flex: none; }
+  /* Fills two columns top to bottom. Older times that don't fit wrap into a third, out of sight, so no row is cut in half. */
+  .timer .solves { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-flow: column wrap; align-content: flex-start; box-shadow: none; }
+  .solves li { width: calc(50% - 2 * var(--u)); }
+}
 .small-cube { height: calc(24 * var(--u)); position: relative; }
 .solves { grid-template-columns: repeat(2, 1fr); gap: 0 calc(4 * var(--u)) !important; font-variant-numeric: tabular-nums; }
 .solves li { display: flex; justify-content: space-between; }
@@ -230,7 +244,8 @@ input[type='range']::-moz-range-thumb { width: var(--u); height: calc(3 * var(--
   .num { display: none; }
   .cases td:first-child + td { padding-left: calc(1.5 * var(--u)); }
   .item > :first-child, .item > :last-child { grid-column: 1 / -1; }
-  .scramble { flex-direction: column; gap: 0; }
+  /* Room for three lines, so a new scramble doesn't push the clock around. */
+  .scramble { flex-direction: column; gap: 0; min-height: calc(18 * var(--u)); }
   .scramble .moves { font-size: 22px; line-height: 32px; }
   .small-cube { display: none !important; }
   .facts { grid-template-columns: repeat(2, 1fr) !important; }

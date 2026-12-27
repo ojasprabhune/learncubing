@@ -326,3 +326,51 @@ test("a new browser that can't reach the server never starts you over", async ({
   await heading(page, 'Today')
   await expect(page.getByRole('link', { name: 'Mark what I know' })).toBeVisible()
 })
+
+for (const [width, height] of [[1440, 900], [1280, 720], [390, 844]] as const) {
+  test(`the timer page holds still at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await begin(page, ['T perm'])
+    await page.goto('./#/timer')
+    await expect(page.locator('.scramble .moves li').nth(14)).toBeVisible()
+    const look = () => page.evaluate(() => ({ scroll: scrollY, clock: Math.round(document.querySelector('.huge')!.getBoundingClientRect().top) }))
+    const solve = async () => {
+      await expect(page.locator('.scramble .moves li').nth(14)).toBeVisible()
+      const seen = [await look()]
+      await page.keyboard.down('Space')
+      // The keyboard repeats a held key. Those used to scroll the page.
+      for (let i = 0; i < 6; i++) { await page.keyboard.down('Space'); await page.waitForTimeout(80) }
+      await expect(page.locator('.timer.armed')).toBeVisible()
+      seen.push(await look())
+      await page.keyboard.up('Space')
+      await expect(page.locator('.timer.running')).toBeVisible()
+      seen.push(await look())
+      // Nothing gray left behind: the page is one color all the way across.
+      const paint = await page.evaluate(() => [getComputedStyle(document.querySelector('.timer')!).backgroundColor, getComputedStyle(document.documentElement).backgroundColor])
+      expect(paint[0]).toBe(paint[1])
+      await page.keyboard.press('Space')
+      await expect(page.locator('.timer.idle')).toBeVisible()
+      seen.push(await look())
+      return seen
+    }
+    const all = [...await solve(), ...await solve()]
+    for (const s of all) expect(s).toEqual(all[0])
+    expect(all[0].scroll).toBe(0)
+    const spill = () => page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)
+    if (width > 820) expect(await spill()).toBe(0)
+  })
+}
+
+test('pages that fit the window never scroll a few pixels', async ({ page }) => {
+  await begin(page, ['T perm', 'Ua perm', 'OLL 27', 'OLL 45'])
+  for (const [width, height] of [[1440, 900], [1512, 860], [1920, 1080], [1280, 720]] as const) {
+    await page.setViewportSize({ width, height })
+    for (const route of ['timer', 'practice/pll-t', 'recognize']) {
+      await page.goto(`./#/${route}`)
+      await page.locator('.cube canvas').waitFor()
+      await page.waitForTimeout(150)
+      const spill = await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)
+      expect(spill, `${route} at ${width} by ${height}`).toBe(0)
+    }
+  }
+})

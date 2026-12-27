@@ -102,3 +102,18 @@ for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phon
     await page.screenshot({ path: `test-results/screens/${size}-recognize-answer.png` })
   })
 }
+
+for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
+  test(`${size} during a solve`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await seed(page)
+    await page.goto('about:blank')
+    await page.goto('./#/timer')
+    await page.locator('.scramble .moves li').nth(14).waitFor()
+    await page.keyboard.down('Space')
+    await page.locator('.timer.armed').waitFor()
+    await page.keyboard.up('Space')
+    await page.waitForTimeout(300)
+    await page.screenshot({ path: `test-results/screens/${size}-solving.png` })
+  })
+}
