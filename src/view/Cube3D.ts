@@ -1,9 +1,9 @@
 import {
-  AmbientLight, BufferGeometry, Color, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial,
+  AmbientLight, BufferGeometry, Color, DirectionalLight, Group, Mesh,
   MeshLambertMaterial, PerspectiveCamera, Quaternion, Scene, Shape, ShapeGeometry, Vector3, WebGLRenderer,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { faceAt, NORMALS, SLOTS, slotAt, SOLVED, turnOf, type Face, type Move, type State, type Vec } from '../cube/cube.ts'
+import { faceAt, SLOTS, slotAt, SOLVED, turnOf, type Face, type Move, type State, type Vec } from '../cube/cube.ts'
 import { COLORS, GO, MUTED, PLASTIC, WRONG } from './colors.ts'
 
 const AXES = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
@@ -27,7 +27,6 @@ export class Cube3D {
   private root = new Group()
   private cubies: { group: Group; body: Mesh<BufferGeometry, MeshLambertMaterial> }[] = []
   private stickers: Sticker[] = []
-  private arrow: Group | null = null
   private view = { ...HOME_VIEW }
   private queued = false
   private busy: { finish: () => void } | null = null
@@ -88,7 +87,6 @@ export class Cube3D {
       cubie.quaternion.identity()
       mesh.material.color.set(!only || only.has(state[i]) ? COLORS[faceAt(state, i)] : MUTED)
     })
-    this.clearArrow()
     this.draw()
   }
 
@@ -101,7 +99,6 @@ export class Cube3D {
   /** Turn a layer. Resolves when it lands. A new turn or state finishes the current one first. */
   turn(move: Move, ms = 240): Promise<void> {
     this.busy?.finish()
-    this.clearArrow()
     const { axis, quarters, inLayer } = this.layerOf(move)
     const from = inLayer.map(({ group }) => ({ group, p: group.position.clone(), q: group.quaternion.clone() }))
     const place = (angle: number) => {
@@ -135,34 +132,6 @@ export class Cube3D {
       }
       requestAnimationFrame(step)
     })
-  }
-
-  /** A ribbon arrow lying on the layer, over the two sides you can see. */
-  showArrow(move: Move, tone: Tone = 'go') {
-    this.clearArrow()
-    const { axis, layers, quarters } = turnOf(move)
-    const path = ribbonPath(axis, quarters)
-    const middle = layers.reduce((a, b) => a + b, 0) / layers.length
-    const g = new Group()
-    const width = 0.17 + 0.34 * (layers.length - 1)
-    const edge = ribbon(path, axis, middle, width + 0.075, 0.06, '#000000', Math.abs(quarters) === 2, 0.075)
-    const face = ribbon(path, axis, middle, width, 0.075, tone === 'go' ? GO : WRONG, Math.abs(quarters) === 2, 0)
-    edge.renderOrder = 1
-    face.renderOrder = 2
-    g.add(edge, face)
-    const point = (p: Vector3) => p.clone().addScaledVector(AXES[axis], middle)
-    g.userData = { tail: point(path[0]), tip: point(path[path.length - 1]) }
-    this.arrow = g
-    this.root.add(g)
-    this.draw()
-  }
-
-  clearArrow() {
-    if (!this.arrow) return
-    this.root.remove(this.arrow)
-    this.arrow.traverse((o) => { if (o instanceof Mesh) { o.geometry.dispose(); (o.material as MeshBasicMaterial).dispose() } })
-    this.arrow = null
-    this.draw()
   }
 
   /** Light up the gaps between a layer's stickers, twice. The sticker colours stay readable. */
@@ -272,11 +241,6 @@ export class Cube3D {
     return out
   }
 
-  /** Which way the arrow points, and where, for the tests. */
-  readArrow(): { tail: number[]; tip: number[] } | null {
-    return this.arrow && { tail: this.arrow.userData.tail.toArray(), tip: this.arrow.userData.tip.toArray() }
-  }
-
   /** Where one sticker has physically got to since the last setState. */
   locate(sticker: number): number[] {
     return this.stickers[sticker].mesh.getWorldPosition(new Vector3()).toArray()
@@ -312,65 +276,4 @@ function roundedSquare(size: number, r: number): Shape {
   s.moveTo(-a + r, -a).lineTo(a - r, -a).quadraticCurveTo(a, -a, a, -a + r).lineTo(a, a - r).quadraticCurveTo(a, a, a - r, a)
   s.lineTo(-a + r, a).quadraticCurveTo(-a, a, -a, a - r).lineTo(-a, -a + r).quadraticCurveTo(-a, -a, -a + r, -a)
   return s
-}
-
-/** Sides visible from the usual viewpoint. */
-const VISIBLE: Face[] = ['U', 'F', 'R']
-
-/**
- * The route the arrow takes: from the middle of one visible side, over the
- * shared edge, to the far end of the other, in the direction the layer turns.
- */
-function ribbonPath(axis: 0 | 1 | 2, quarters: number): Vector3[] {
-  const [a, b] = VISIBLE.map((f) => new Vector3(...NORMALS[f])).filter((n) => Math.abs(n.getComponent(axis)) < 0.5)
-  const spin = Math.sign(quarters) || 1
-  // The layer carries a's side toward b if a, b and the axis are right-handed.
-  const forward = new Vector3().crossVectors(a, b).getComponent(axis) * spin > 0
-  const [from, to] = forward ? [a, b] : [b, a]
-  const R = 1.5
-  const r = 0.28
-  const pts: Vector3[] = []
-  const add = (u: number, v: number) => pts.push(from.clone().multiplyScalar(u).addScaledVector(to, v))
-  for (let i = 0; i <= 6; i++) add(R, -0.75 + ((R - r + 0.75) * i) / 6)
-  for (let i = 1; i <= 8; i++) { const t = (i / 8) * (Math.PI / 2); add(R - r + r * Math.cos(t), R - r + r * Math.sin(t)) }
-  for (let i = 1; i <= 8; i++) add(R - r - ((R - r + 1.0) * i) / 8, R)
-  return pts
-}
-
-function ribbon(path: Vector3[], axis: 0 | 1 | 2, middle: number, half: number, lift: number, color: string, double: boolean, grow: number) {
-  const across = AXES[axis]
-  const verts: number[] = []
-  const out = path.map((p, i) => {
-    const t = path[Math.min(i + 1, path.length - 1)].clone().sub(path[Math.max(i - 1, 0)]).normalize()
-    const n = new Vector3().crossVectors(t, across)
-    if (n.dot(p) < 0) n.negate()
-    return { p: p.clone().addScaledVector(n, lift).addScaledVector(across, middle), t }
-  })
-  const tri = (...v: Vector3[]) => v.forEach((x) => verts.push(x.x, x.y, x.z))
-  const side = (p: Vector3, w: number) => p.clone().addScaledVector(across, w)
-  const last = out[out.length - 1]
-  const headLength = 0.52
-  const head = (tip: Vector3, t: Vector3) => {
-    const base = tip.clone().addScaledVector(t, -headLength - grow)
-    const top = tip.clone().addScaledVector(t, grow * 1.6)
-    const w = half + 0.22 + grow * 0.9
-    tri(top, side(base, w), side(base, -w))
-  }
-  // Stop the band where the head begins.
-  let used = 0
-  let end = out.length - 1
-  while (end > 0 && used < headLength * 0.9) { used += out[end].p.distanceTo(out[end - 1].p); end-- }
-  const first = out[0].p.clone().addScaledVector(out[0].t, -grow)
-  const band = [{ p: first }, ...out.slice(1, end + 1), { p: last.p.clone().addScaledVector(last.t, -headLength * 0.9) }]
-  for (let i = 0; i + 1 < band.length; i++) {
-    const a = band[i].p, b = band[i + 1].p
-    tri(side(a, half), side(b, half), side(b, -half))
-    tri(side(a, half), side(b, -half), side(a, -half))
-  }
-  head(last.p, last.t)
-  // A half turn gets a second head behind the first.
-  if (double) head(last.p.clone().addScaledVector(last.t, -0.5), last.t)
-  const g = new BufferGeometry()
-  g.setAttribute('position', new Float32BufferAttribute(verts, 3))
-  return new Mesh(g, new MeshBasicMaterial({ color, side: DoubleSide }))
 }

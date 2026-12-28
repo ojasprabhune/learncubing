@@ -51,7 +51,6 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
     if (!playing || !cube.current) return
     if (at >= moves.length) { setPlaying(false); return }
     const mine = run.current
-    cube.current.showArrow(moves[at])
     const t = setTimeout(async () => {
       await cube.current?.turn(moves[at], 260)
       if (mine === run.current) setAt(at + 1)

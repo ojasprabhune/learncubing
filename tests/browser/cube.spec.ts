@@ -74,43 +74,12 @@ test('the picture itself shows the right colours', async ({ page }) => {
   expect(wrong).toEqual([])
 })
 
-test('every arrow points the way the layer then turns', async ({ page }) => {
-  const report = await page.evaluate(async () => {
-    const { cube, SLOTS, SOLVED, turnOf } = window.lab
-    const bad: string[] = []
-    const far = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]))
-    let n = 0
-    for (const base of 'URFDLBrludfbMESxyz') for (const s of ['', "'", '2']) {
-      const move = base + s
-      cube.setState(SOLVED)
-      cube.showArrow(move)
-      const { tail, tip } = cube.readArrow()
-      const { axis, layers } = turnOf(move)
-      const middle = layers.reduce((a: number, b: number) => a + b, 0) / layers.length
-      if (Math.abs(tail[axis] - middle) > 0.01 || Math.abs(tip[axis] - middle) > 0.01) bad.push(`${move} arrow is off its layer`)
-      // Follow the sticker under the arrow's tail through the real animation.
-      const under = SLOTS.map((_: unknown, i: number) => i).filter((i: number) => layers.includes(SLOTS[i].pos[axis]) && SLOTS[i].normal[axis] === 0)
-        .sort((a: number, b: number) => far(cube.locate(a), tail) - far(cube.locate(b), tail))[0]
-      const start = far(cube.locate(under), tip)
-      const landing = cube.turn(move, 90)
-      await new Promise((r) => setTimeout(r, 45))
-      const mid = far(cube.locate(under), tip)
-      await landing
-      if (!(mid < start)) bad.push(`${move} starts ${start.toFixed(2)}, midway ${mid.toFixed(2)}`)
-      n++
-    }
-    return { bad, n }
-  })
-  expect(report.bad).toEqual([])
-  expect(report.n).toBe(54)
-})
-
 test('looks', async ({ page }) => {
   const shot = async (name: string, move: string | null) => {
-    await page.evaluate((m) => {
+    await page.evaluate(async (m) => {
       const { cube, stateBefore, invertAlg, parseAlg } = window.lab
       cube.setState(stateBefore(invertAlg(parseAlg("R U R' U' R' F R2 U' R' U' R U R' F'"))))
-      if (m) cube.showArrow(m)
+      if (m) await cube.turn(m, 0)
     }, move)
     await page.waitForTimeout(80)
     await page.locator('#cube').screenshot({ path: `test-results/looks/${name}.png` })

@@ -27,7 +27,7 @@ export function CameraPanel({ cam, active, stuck, onSkip }: { cam: CameraView; a
     : !active ? null
     : wrong ? `That turn was wrong. Undo it with ${invertMove(wrong)}.`
     : !report?.seen ? 'Looking for your cube. Hold it inside the outline.'
-    : 'Following. Make the turn on the arrow.'
+    : 'Following. Make the highlighted turn.'
   return (
     <section className={`cell cam${active || status === 'learning' || status === 'blocked' ? '' : ' away'}`} aria-label="Camera">
       <div className="view">

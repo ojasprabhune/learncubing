@@ -41,13 +41,13 @@ for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phon
 }
 
 for (const [size, viewport] of [['laptop', { width: 1440, height: 800 }], ['phone', { width: 390, height: 844 }]] as const) {
-  test(`${size} arrow and rating a chain`, async ({ page }) => {
+  test(`${size} setup and rating a chain`, async ({ page }) => {
     await page.setViewportSize(viewport)
     await seed(page)
     await page.goto('about:blank')
     await page.goto('./#/practice/pll-y')
     await page.waitForTimeout(700)
-    await page.screenshot({ path: `test-results/screens/${size}-arrow.png` })
+    await page.screenshot({ path: `test-results/screens/${size}-setup.png` })
     await page.getByRole('button', { name: 'Letters' }).click()
     for (let i = 0; i < 10; i++) {
       await page.getByRole('button', { name: /Setup done/ }).waitFor()

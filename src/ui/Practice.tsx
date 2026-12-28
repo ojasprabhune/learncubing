@@ -108,31 +108,24 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
     setAt(at - 1)
   }, [problem, at, turnMs, take])
 
-  // Show the next turn, then make it after the pause.
+  // On auto, make the next turn after the pause.
   useEffect(() => {
     if (!problem || phase !== 'setup' || !cubeReady) return
     if (at >= problem.setup.length) { setPhase('ready'); return }
-    if (setupMode === 'letters') return
-    // After a wrong turn the arrow shows how to undo it instead.
-    if (strayKey) return
-    cube.current?.showArrow(problem.setup[at])
     if (setupMode !== 'auto' || !playing) return
     // The first turn waits longer, so you can get your hands in place.
     const t = setTimeout(() => void forward(), at === 0 ? 1400 : pause * 1000)
     return () => clearTimeout(t)
-  }, [problem, phase, at, setupMode, playing, pause, forward, cubeReady, strayKey])
+  }, [problem, phase, at, setupMode, playing, pause, forward, cubeReady])
 
   // The camera saw the next turn made: the cube on screen makes it too.
   useEffect(() => {
     if (following && cam.status === 'following' && !strayKey && cam.report && cam.report.done > at) void forward()
   }, [following, cam.status, cam.report, strayKey, at, forward])
-  // The camera saw a wrong turn: that side flashes red, then a green arrow shows the undo.
+  // The camera saw a wrong turn: that side flashes red.
   useEffect(() => {
     if (!strayKey || !cubeReady) return
-    const bad = strayKey.split(' ').at(-1)!
-    cube.current?.flash(bad, 'wrong')
-    const t = setTimeout(() => cube.current?.showArrow(invertMove(bad), 'go'), 650)
-    return () => clearTimeout(t)
+    cube.current?.flash(strayKey.split(' ').at(-1)!, 'wrong')
   }, [strayKey, cubeReady])
   // Nothing has changed for a while: offer a way to carry on.
   useEffect(() => {
@@ -196,7 +189,6 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
     cube.current.setState(problem.steps[0].start)
     for (const m of [...problem.steps.flatMap((s) => [...s.align, ...s.moves]), ...problem.finish]) {
       if (!cube.current) return
-      cube.current.showArrow(m)
       await new Promise((r) => setTimeout(r, pause * 700))
       await cube.current?.turn(m, turnMs)
     }

@@ -20,8 +20,8 @@ https://ojasprabhune.github.io/learncubing/
 
 Pick Camera next to Auto and Letters on a practice page. The first time, hold a
 solved cube four ways so it can learn your colors in your light, then hold it
-the usual way inside the outline. The arrow shows the turn and the app moves on
-when it sees you make it. A wrong turn flashes red and an arrow shows the undo.
+the usual way inside the outline. The next turn is highlighted and the app
+moves on when it sees you make it. A wrong turn flashes red.
 Auto stays the default, and the video never leaves the computer.
 
 It reads the cube by drawing what each position should look like and comparing it
