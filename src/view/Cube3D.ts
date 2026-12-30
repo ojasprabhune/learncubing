@@ -4,7 +4,7 @@ import {
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { faceAt, SLOTS, slotAt, SOLVED, turnOf, type Face, type Move, type State, type Vec } from '../cube/cube.ts'
-import { COLORS, GO, MUTED, PLASTIC, WRONG } from './colors.ts'
+import { COLORS, MUTED, PLASTIC } from './colors.ts'
 
 const AXES = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)]
 const Z = new Vector3(0, 0, 1)
@@ -12,8 +12,6 @@ const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2)
 const HOME_VIEW = { turn: 0.62, tilt: 0.55 }
 
 interface Sticker { mesh: Mesh<ShapeGeometry, MeshLambertMaterial>; cubie: Group }
-
-export type Tone = 'go' | 'wrong'
 
 /**
  * A cube made of 26 real pieces. A turn physically carries pieces to their new
@@ -30,7 +28,6 @@ export class Cube3D {
   private view = { ...HOME_VIEW }
   private queued = false
   private busy: { finish: () => void } | null = null
-  private flashing = 0
   private watcher: ResizeObserver
   private host: HTMLElement
 
@@ -134,25 +131,6 @@ export class Cube3D {
     })
   }
 
-  /** Light up the gaps between a layer's stickers, twice. The sticker colours stay readable. */
-  flash(move: Move, tone: Tone, times = 2) {
-    const { inLayer } = this.layerOf(move)
-    const id = ++this.flashing
-    const color = new Color(tone === 'go' ? GO : WRONG)
-    const t0 = performance.now()
-    const length = 260
-    const step = () => {
-      const t = (performance.now() - t0) / length
-      const over = t >= times || id !== this.flashing
-      const glow = over ? 0 : Math.sin((t % 1) * Math.PI)
-      for (const { body } of this.cubies) body.material.emissive.set(0)
-      if (!over) for (const { body } of inLayer) body.material.emissive.copy(color).multiplyScalar(glow)
-      this.render()
-      if (!over) requestAnimationFrame(step)
-    }
-    requestAnimationFrame(step)
-  }
-
   /** Swing round to see the back two sides, or return to the front. */
   lookFrom(side: 'front' | 'back') {
     this.glideTo({ turn: HOME_VIEW.turn + (side === 'back' ? Math.PI : 0), tilt: HOME_VIEW.tilt })
@@ -169,13 +147,6 @@ export class Cube3D {
       if (t < 1) requestAnimationFrame(step)
     }
     requestAnimationFrame(step)
-  }
-
-  /** Tilt the whole cube, for matching the one in your hands. Null goes back to upright. */
-  setTilt(q: Quaternion | null) {
-    if (q) this.root.quaternion.copy(q)
-    else this.root.quaternion.identity()
-    this.draw()
   }
 
   private listenForDrag() {
@@ -263,7 +234,6 @@ export class Cube3D {
 
   dispose() {
     this.busy?.finish()
-    this.flashing++
     this.watcher.disconnect()
     this.renderer.dispose()
     this.renderer.domElement.remove()

@@ -13,5 +13,3 @@ export const COLOR_NAMES: Record<Face, string> = { U: 'yellow', D: 'white', F: '
 /** Stickers that don't matter for the case being shown. */
 export const MUTED = '#3b3b3b'
 export const PLASTIC = '#050505'
-export const GO = '#38ff8b'
-export const WRONG = '#ff2b2b'

@@ -11,25 +11,10 @@ https://ojasprabhune.github.io/learncubing/
 - 214 cases: all of PLL, OLL and F2L, 28 advanced F2L tricks, COLL and Winter Variation
 - A daily round of cases to recognize, with the clock running from the moment each one appears
 - 12 practice problems per lesson, mixing in cases you already know
-- Setups that play turn by turn on a 3D cube, or as plain letters, or (beta) follow your real cube through the webcam
+- Setups that play turn by turn on a 3D cube, or as plain letters
 - Reviews scheduled with [FSRS](https://github.com/open-spaced-repetition/ts-fsrs)
 - A timer with cross, F2L, OLL and PLL splits, and a graph of each day's average
 - Open to anyone for browsing and practice. Saving progress takes the owner's password, which the server checks on every request
-
-## The webcam option (beta)
-
-Pick Camera next to Auto and Letters on a practice page. The first time, hold a
-solved cube four ways so it can learn your colors in your light, then hold it
-the usual way inside the outline. The next turn is highlighted and the app
-moves on when it sees you make it. A wrong turn flashes red.
-Auto stays the default, and the video never leaves the computer.
-
-It reads the cube by drawing what each position should look like and comparing it
-with the picture, no machine learning, in a background worker (`src/vision/`).
-It is tested on made-up webcam films with fingers, blur, glare and colored light
-(`tests/vision/`), and in Chrome on a made-up webcam recording
-(`tests/browser/camera-*.spec.ts`, needs `ffmpeg`). It has not been tuned on a
-real webcam yet.
 
 ## Running it
 

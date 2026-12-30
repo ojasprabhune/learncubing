@@ -425,3 +425,14 @@ test('each day of solving is its own session, on a graph', async ({ page }) => {
   await page.getByRole('button', { name: 'Back to today' }).click()
   await expect(page.getByLabel('Solves today').locator('li')).toHaveCount(1)
 })
+
+test('a saved setup mode that no longer exists falls back to Auto', async ({ page }) => {
+  const server = await new FakeServer().attach(page)
+  await loggedIn(page)
+  const saved = { id: crypto.randomUUID(), at: Date.now() - 1000, type: 'setting', key: 'setupMode', value: 'camera' }
+  server.rows.push(saved)
+  await page.goto('./#/practice/pll-y')
+  await expect(page.getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Camera' })).toHaveCount(0)
+})

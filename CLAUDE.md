@@ -23,11 +23,10 @@ Learn Cubing: a CFOP course and trainer (React 19 + Vite + TypeScript, three.js,
 - **Progress is an append-only event log** (`src/store/`): IndexedDB `learncubing` (stores `events`, `waiting`, `meta`), merged by event id. `store.ts` is the single store; every change goes through `add()`. Without the lifefolders password, results stay in memory only (`visit`) and anything that would save calls `edit()` to ask for the password first. Sync talks to the lifefolders backend at `/api/cubing/events` with the token in localStorage `life_token`, shared with lifefolders on the same origin. Results are sent in batches (after finishing a run, 90 s idle, page hide), never on a timer, because the database has a monthly compute allowance.
 - **UI (`src/ui/`)**: hash routing (`router.ts`; GitHub Pages can't rewrite paths). Layout is an 8px unit grid with hairline gaps; dark, Swiss, minimal. Keep new UI inside this style and avoid adding tabs or modes.
 - **3D view (`src/view/Cube3D.ts`)**: renders and animates the cube; tests read stickers back with `readStickers()`.
-- **`src/vision/` and `tests/vision/`**: the opt-in webcam (Camera next to Auto and Letters in `Practice.tsx`). `tracker.ts` compares rendered poses with each frame and keeps beliefs over the listed turn, strays and undos; `learn.ts` learns colors from four holds; `worker.ts` runs both off the main thread; `src/ui/useCamera.ts` and `CameraPanel.tsx` are the UI side. Tests: `tests/vision.test.ts` (made-up films from `tests/vision/film.ts`) and `tests/browser/camera-*.spec.ts` (Chrome fed a recording built by `tests/vision/video.ts`, needs `ffmpeg`, cached in `.cache/`). Not yet tuned on real video.
 - `public/sw.js` caches only `learncubing-*` caches. It must never touch other apps' caches on the shared origin.
 
 ## Gotchas
 
 - Never run the lifefolders backend locally with its real settings; it would hit the production database.
 - Browser tests use `tests/browser/server.ts` (`FakeServer`) and must never reach the real server.
-- Commit messages end with the `Co-Authored-By` line given by the session; the `clips/` folder (real webcam recordings) is gitignored and stays on the Mac.
+- Commit messages end with the `Co-Authored-By` line given by the session.
