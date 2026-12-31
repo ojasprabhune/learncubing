@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { applyMove, SOLVED } from '../cube/cube.ts'
 import { invertMove } from '../cube/alg.ts'
-import { chunk } from '../cube/chunks.ts'
 import { CASE_BY_ID } from '../data/index.ts'
 import type { Mode } from '../course/session.ts'
 import { recent } from '../course/progress.ts'
 import { getProblem } from '../problems/client.ts'
-import type { Problem, ProblemSpec } from '../problems/problem.ts'
+import { stepMoves, type Problem, type ProblemSpec } from '../problems/problem.ts'
 import type { EventBody, Rating } from '../store/events.ts'
 import { dropRuns, saveRun, type Row, type Run } from '../store/runs.ts'
 import { add, askPassword, set, undo, useProgress, useSetting, useStore } from '../store/store.ts'
@@ -214,7 +213,7 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
     if (!problem || !cube.current) return
     const mine = ++watching.current
     cube.current.setState(problem.steps[0].start)
-    for (const m of [...problem.steps.flatMap((s) => [...s.align, ...s.moves]), ...problem.finish]) {
+    for (const m of [...problem.steps.flatMap((s) => stepMoves(s).flat()), ...problem.finish]) {
       await new Promise((r) => setTimeout(r, pause * 700))
       if (mine !== watching.current) return
       await cube.current?.turn(m, turnMs)
@@ -269,7 +268,7 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
                 return (
                   <li key={i} className={phase === 'rate' && i === ratings.length ? 'now' : ''}>
                     <div className="row"><strong>{c.name}</strong>{typical !== null && problem.steps.length === 1 && <span className="dim">usually {seconds(typical, 1)}</span>}{ratings[i] && <span>{RATINGS.find(([r]) => r === ratings[i])![1]}</span>}</div>
-                    <Chunks groups={[...(s.align.length ? [s.align] : []), ...chunk(s.moves)]} />
+                    <Chunks groups={stepMoves(s)} />
                   </li>
                 )
               })}

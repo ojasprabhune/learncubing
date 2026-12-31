@@ -2,6 +2,7 @@ import { invertAlg, parseAlg, simplify } from '../cube/alg.ts'
 import type { F2LSlot } from '../cube/cases.ts'
 import { applyMoves, NORMALS, slotAt, SOLVED, stateBefore, type Move, type State } from '../cube/cube.ts'
 import { isJustUndo } from '../cube/frames.ts'
+import { chunk } from '../cube/chunks.ts'
 import { effort, solve } from '../cube/solver.ts'
 import { CASE_BY_ID, type CubeCase } from '../data/index.ts'
 import { pickOne, seeded } from './random.ts'
@@ -100,4 +101,15 @@ function readySetup(table: SetupTable, { steps, finish }: Pick<Problem, 'steps' 
   if (steps.length !== 1 || steps[0].alg) return undefined
   const text = table[tableKey(steps[0])]?.[turnIndex(steps[0].align) * 4 + turnIndex(finish)]
   return text ? unpackMoves(text) : undefined
+}
+
+/**
+ * A step the way you'd really turn it, in pieces. If the algorithm itself begins by
+ * turning the top, that and the turn that lines the case up are one turn, or none.
+ */
+export function stepMoves({ align, moves }: Pick<Step, 'align' | 'moves'>): Move[][] {
+  const [first, ...rest] = chunk(moves)
+  if (!align.length) return [first, ...rest]
+  if (first[0][0] !== 'U') return [align, first, ...rest]
+  return [[...simplify([...align, first[0]]), ...first.slice(1)], ...rest].filter((g) => g.length)
 }
