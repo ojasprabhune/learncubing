@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { ALL_CASES } from '../../src/data/index.ts'
 import { parseAlg } from '../../src/cube/alg.ts'
-import { applyMoves, faceAt } from '../../src/cube/cube.ts'
+import { applyMoves, faceAt, SOLVED as SOLVED_STATE } from '../../src/cube/cube.ts'
 import { caseState, flashState, stickersFor } from '../../src/view/mask.ts'
 import { FakeServer, loggedIn } from './server.ts'
 
@@ -106,7 +106,7 @@ test('checklist, lesson, 12 problems, reload, export, import', async ({ page, br
   await other.context().close()
 })
 
-test('auto-play turns the cube to the case, and the shown solution solves it', async ({ page }) => {
+test('auto-play turns the cube to the case, and the shown solution solves it', { tag: '@timing' }, async ({ page }) => {
   await begin(page, ['T perm'])
   await page.goto('./#/practice/pll-y')
   expect(await stickers(page)).toMatch(SOLVED)
@@ -124,7 +124,7 @@ test('auto-play turns the cube to the case, and the shown solution solves it', a
   await expect.poll(() => stickers(page), { timeout: 40_000 }).toMatch(SOLVED)
 })
 
-test('pause, step with arrows, restart', async ({ page }) => {
+test('pause, step with arrows, restart', { tag: '@timing' }, async ({ page }) => {
   await begin(page, [])
   await page.goto('./#/practice/pll-t')
   const at = () => page.locator('.moves.big .past').count()
@@ -518,4 +518,73 @@ test('clicking a move in the algorithm takes the cube to that spot', async ({ pa
     await moves.first().getByRole('button').click()
     expect(await stickers(page)).toBe(before(0))
   }
+})
+
+test('watching the solution again starts it over, and moving on ends it', async ({ page }) => {
+  await begin(page, ['T perm'])
+  await page.goto('./#/practice/pll-y')
+  await page.getByRole('button', { name: 'Letters' }).click()
+  await page.locator('.moves.big li').first().waitFor()
+  await page.getByRole('button', { name: /Setup done/ }).click()
+  const start = await stickers(page)
+  await page.keyboard.press('a')
+  const watch = page.getByRole('button', { name: 'Watch' })
+  for (const gap of [900, 350, 60, 0]) { await watch.click(); await page.waitForTimeout(gap) }
+  // Only one of them is left, so it ends solved and stays that way.
+  await expect.poll(() => stickers(page), { timeout: 40_000 }).toMatch(SOLVED)
+  await page.waitForTimeout(1500)
+  expect(await stickers(page)).toMatch(SOLVED)
+
+  // Solving puts the case back, even partway through.
+  await watch.click()
+  await page.waitForTimeout(1200)
+  await page.keyboard.press('Space')
+  expect(await stickers(page)).toBe(start)
+  await page.waitForTimeout(1200)
+  expect(await stickers(page)).toBe(start)
+
+  // Rating it mid-way leaves the next problem's cube alone.
+  await page.keyboard.press('Space')
+  await watch.click()
+  await page.waitForTimeout(700)
+  await page.keyboard.press('1')
+  await expect(page.getByRole('button', { name: /Setup done/ })).toBeVisible()
+  for (let i = 0; i < 5; i++) { expect(await stickers(page)).toMatch(SOLVED); await page.waitForTimeout(250) }
+})
+
+test('pausing and playing mid-turn never makes a turn twice', async ({ page }) => {
+  const server = await new FakeServer().attach(page)
+  await loggedIn(page)
+  // No wait between turns, so there's always one moving.
+  const quick = { id: crypto.randomUUID(), at: Date.now() - 1000, type: 'setting', key: 'pause', value: 0 }
+  server.rows.push(quick)
+  await page.goto('./#/case/pll-t')
+  const c = ALL_CASES.find((x) => x.id === 'pll-t')!
+  const drawn = (state: ReturnType<typeof caseState>) => [...state].map((_, slot) => faceAt(state, slot)).join('')
+  await expect.poll(() => stickers(page)).toBe(drawn(caseState(c)))
+  await page.keyboard.press('Space')
+  // Pressed twice each time, so it's still playing after. Stop well before the end, where a press means "again".
+  const past = page.locator('.chunks.big .past')
+  for (let i = 0; i < 12 && (await past.count()) < 9; i++) {
+    await page.waitForTimeout(70)
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Space')
+    await expect(page.getByRole('button', { name: /^Pause/ }), `after pair ${i + 1}`).toBeVisible({ timeout: 1000 })
+  }
+  await expect(page.getByRole('button', { name: /Play again/ })).toBeVisible({ timeout: 20_000 })
+  expect(await stickers(page)).toBe(drawn(applyMoves(caseState(c), parseAlg(c.alg))))
+
+  // The same for a setup, with restarts thrown in.
+  await page.goto('./#/practice/pll-y')
+  await expect(page.locator('.moves.big li').first()).toBeVisible()
+  await page.waitForTimeout(1500)
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(70)
+    if (i % 4 === 3) { await page.keyboard.press('r'); await page.waitForTimeout(1500) }
+    else { await page.keyboard.press('Space'); await page.keyboard.press('Space') }
+    if (await page.getByRole('button', { name: /^Solve/ }).isVisible()) break
+  }
+  await expect(page.getByRole('button', { name: /^Solve/ })).toBeVisible({ timeout: 20_000 })
+  const setup = (await page.locator('.moves.big li').allTextContents()).map((m) => m.replace('′', "'"))
+  expect(await stickers(page)).toBe(drawn(applyMoves(SOLVED_STATE, setup)))
 })

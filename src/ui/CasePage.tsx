@@ -36,11 +36,17 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
   const alg = (c && p.algs.get(algKey(c.id, slot))) ?? standard
   const moves = useMemo(() => parseAlg(alg), [alg])
   const run = useRef(0)
+  // Where the cube really is, known the moment a turn starts or lands. The page catches up a
+  // little later, and pausing and playing in between must not make a turn twice.
+  const turning = useRef(false)
+  const place = useRef(0)
 
   /** Show the cube just before move `n`, and stop there. */
   const jump = (n: number) => {
     if (!c || !cube.current) return
     run.current++
+    turning.current = false
+    place.current = n
     const state = caseState(c, slot, alg)
     cube.current.setState(applyMoves(state, moves.slice(0, n)), stickersFor(c, state))
     setAt(n)
@@ -54,13 +60,18 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
     if (at >= moves.length) { setPlaying(false); return }
     const mine = run.current
     const t = setTimeout(async () => {
+      if (mine !== run.current || turning.current || place.current !== at) return
+      turning.current = true
       await cube.current?.turn(moves[at], 260)
-      if (mine === run.current) setAt(at + 1)
+      if (mine !== run.current) return
+      turning.current = false
+      place.current = at + 1
+      setAt(at + 1)
     }, pause * 1000)
     return () => clearTimeout(t)
   }, [playing, at, moves, pause])
 
-  const toggle = () => { if (at >= moves.length) { reset(); setTimeout(() => setPlaying(true), 250) } else setPlaying(!playing) }
+  const toggle = () => { if (place.current >= moves.length) { reset(); setPlaying(true) } else setPlaying((on) => !on) }
   useKeys((e, up) => { if (e.key === ' ') { e.preventDefault(); if (!up) toggle() } })
 
   if (!c) return <p className="cell">No such case. <a href="#/cases">See all cases</a></p>

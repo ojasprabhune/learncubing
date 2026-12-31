@@ -12,7 +12,7 @@ Learn Cubing: a CFOP course and trainer (React 19 + Vite + TypeScript, three.js,
 - `npm run test:browser` — Playwright in a bundled Chromium (`npx playwright install chromium` once); one spec: `npx playwright test app -g "timer"`. Starts its own Vite on port 5199.
 - `npm run test:built` — build, then check the built site (`playwright.live.config.ts`); set `LIVE_URL=https://ojasprabhune.github.io/learncubing/` to check the deployed site instead
 - `npm run setups` — regenerate `src/data/setups.json`; **required after changing any algorithm** (only recomputes changed ones)
-- `npm run deploy` — `scripts/deploy.sh`: typecheck, vitest + Playwright in parallel, build, built-site check, then copies `dist/` into `~/Documents/personal/dotfolders/learncubing` and pushes only that folder. Nothing publishes unless all checks pass. Pages is OFF on this repo's own remote; the site is served from the `dotfolders` repo.
+- `npm run deploy` — `scripts/deploy.sh`: typecheck, vitest + Playwright in parallel, then the `@timing` browser tests alone, build, built-site check, then copies `dist/` into `~/Documents/personal/dotfolders/learncubing` and pushes only that folder. Nothing publishes unless all checks pass. Pages is OFF on this repo's own remote; the site is served from the `dotfolders` repo.
 
 ## Architecture
 

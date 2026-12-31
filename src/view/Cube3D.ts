@@ -136,10 +136,14 @@ export class Cube3D {
     this.glideTo({ turn: HOME_VIEW.turn + (side === 'back' ? Math.PI : 0), tilt: HOME_VIEW.tilt })
   }
 
+  private gliding = 0
   private glideTo(to: { turn: number; tilt: number }) {
+    const mine = ++this.gliding
     const from = { ...this.view }
     const t0 = performance.now()
     const step = () => {
+      // A newer glide, or a drag, takes over.
+      if (mine !== this.gliding) return
       const t = Math.min(1, (performance.now() - t0) / 380)
       this.view = { turn: from.turn + (to.turn - from.turn) * ease(t), tilt: from.tilt + (to.tilt - from.tilt) * ease(t) }
       this.aim()
@@ -152,7 +156,7 @@ export class Cube3D {
   private listenForDrag() {
     const el = this.renderer.domElement
     let last: { x: number; y: number } | null = null
-    const down = (e: PointerEvent) => { last = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId) }
+    const down = (e: PointerEvent) => { this.gliding++; last = { x: e.clientX, y: e.clientY }; el.setPointerCapture(e.pointerId) }
     const move = (e: PointerEvent) => {
       if (!last) return
       this.view.turn -= (e.clientX - last.x) * 0.009

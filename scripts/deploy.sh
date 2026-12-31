@@ -11,10 +11,12 @@ echo "==> checking algorithms, problems and the app"
 npx tsc --noEmit
 npx vitest run --reporter=dot &
 units=$!
-npx playwright test &
+npx playwright test --grep-invert @timing &
 browser=$!
 wait "$units"
 wait "$browser"
+# These time how fast the cube plays, so nothing else runs beside them.
+npx playwright test --grep @timing --workers=1
 
 echo "==> building"
 npx vite build --logLevel warn
