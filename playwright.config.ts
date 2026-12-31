@@ -6,6 +6,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: 5,
   timeout: 90_000,
+  // Solving a scramble or a setup can take a while when the computer is busy.
+  expect: { timeout: 15_000 },
   reporter: 'line',
   use: {
     baseURL: `http://localhost:${port}/learncubing/`,
