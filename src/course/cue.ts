@@ -1,6 +1,6 @@
 import { applyMoves, faceAt, SLOTS, SOLVED, type Face, type State } from '../cube/cube.ts'
-import type { CubeCase } from '../data/index.ts'
-import { caseState } from '../view/mask.ts'
+import { ALL_CASES, type CubeCase } from '../data/index.ts'
+import { caseState, flashState } from '../view/mask.ts'
 
 type Side = 'F' | 'R' | 'B' | 'L'
 const SIDES: readonly Side[] = ['F', 'R', 'B', 'L']
@@ -55,6 +55,63 @@ export function pllCue(c: CubeCase, alg?: string): string {
   if (!parts.length) return 'No headlights and no blocks on any side.'
   if (!lights.length && !blocks.length) parts.push('nothing else matches')
   return parts.map((s) => s[0].toUpperCase() + s.slice(1)).join('. ') + '.'
+}
+
+// Telling a PLL from the two sides you can see
+
+/** The six top-layer stickers in view, left to right: the front side, then the right side. */
+const inView = (state: State): Face[] => [...rowOf(state, 'F'), ...rowOf(state, 'R')]
+const ACROSS: Record<Face, Face> = { U: 'D', D: 'U', F: 'B', B: 'F', L: 'R', R: 'L' }
+type Relation = 'match' | 'opposite' | 'neighboring'
+const relation = (a: Face, b: Face): Relation => (a === b ? 'match' : ACROSS[a] === b ? 'opposite' : 'neighboring')
+
+/** `near` is the end by the corner that faces you. */
+function sideLook([a, b, c]: Face[], near: 'left' | 'right'): string {
+  if (a === b && b === c) return 'a solved bar'
+  if (a === c) return `headlights with ${relation(a, b) === 'opposite' ? 'the opposite color' : 'a neighboring color'} between them`
+  if (a !== b && b !== c) return 'no blocks'
+  return `a block of two at the ${(a === b) === (near === 'left') ? 'near' : 'far'} end`
+}
+const sidesLook = (x: Face[]) => `Left: ${sideLook(x.slice(0, 3), 'right')}. Right: ${sideLook(x.slice(3), 'left')}.`
+
+const PLACE = ['far end', 'middle', 'near end', 'near end', 'middle', 'far end']
+function compare(i: number, j: number, x: Face[]): string {
+  const how = relation(x[i], x[j])
+  const sides = [i, j].map((k) => (k < 3 ? 'left' : 'right'))
+  const what = sides[0] === sides[1]
+    ? PLACE[i] !== 'middle' && PLACE[j] !== 'middle' ? `The two ends of the ${sides[0]} side` : `The ${PLACE[i]} and ${PLACE[j]} of the ${sides[0]} side`
+    : PLACE[i] === PLACE[j] ? `The two ${PLACE[i]}s` : `The ${PLACE[i]} of the left side and the ${PLACE[j]} of the right side`
+  return how === 'match' ? `${what} match.` : `${what} are ${how} colors.`
+}
+interface Clue { rank: number; say: (x: Face[]) => string }
+const PAIRS = [0, 1, 2, 3, 4, 5].flatMap((i) => [0, 1, 2, 3, 4, 5].filter((j) => j > i).map((j) => [i, j] as const))
+/** Things to check when the pattern alone fits several cases, easiest to see first. */
+function cluesFor(x: Face[]): Clue[] {
+  const ease = { match: 1, opposite: 2, neighboring: 3 }
+  return [
+    { rank: 0, say: (y: Face[]) => `${['', 'One color shows', 'Two colors show', 'Three colors show', 'All four colors show'][new Set(y).size]}.` },
+    ...PAIRS.map(([i, j]) => ({ rank: ease[relation(x[i], x[j])], say: (y: Face[]) => compare(i, j, y) })),
+  ].sort((a, b) => a.rank - b.rank)
+}
+
+let views: { id: string; x: Face[] }[] | null = null
+const allViews = () => (views ??= ALL_CASES.filter((c) => c.set === 'pll').flatMap((c) => [0, 1, 2, 3].flatMap((top) => [0, 1, 2, 3].map((side) => ({ id: c.id, x: inView(flashState(c, { top, side })) })))))
+
+/**
+ * How to tell a PLL from the two sides in view. If other cases show the same
+ * blocks and headlights, it adds the one or two clues that rule them all out.
+ */
+export function seenCue(id: string, state: State): string {
+  const x = inView(state)
+  const look = sidesLook(x)
+  const others = allViews().filter((v) => v.id !== id && sidesLook(v.x) === look)
+  if (!others.length) return look
+  const clues = cluesFor(x)
+  const settles = (...some: Clue[]) => others.every((v) => some.some((c) => c.say(v.x) !== c.say(x)))
+  const one = clues.find((c) => settles(c))
+  if (one) return `${look} ${one.say(x)}`
+  const two = clues.flatMap((a, i) => clues.slice(i + 1).map((b) => [a, b])).filter((p) => settles(...p)).sort((p, q) => p[0].rank + p[1].rank - q[0].rank - q[1].rank)[0]
+  return [look, ...two.map((c) => c.say(x))].join(' ')
 }
 
 export interface Swap { from: number; to: number; both: boolean }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { pllCue } from '../course/cue.ts'
+import { seenCue } from '../course/cue.ts'
 import { algKey, dueCases } from '../course/progress.ts'
 import { recognitionRound, type Flash } from '../course/session.ts'
 import { CASE_BY_ID } from '../data/index.ts'
@@ -76,8 +76,9 @@ export function Recognize() {
         </section>
         {phase === 'answer' && (
           <section className="cell answer">
-            <Alg text={alg!} />
-            <div className="shown"><CaseImage c={c!} alg={alg} />{c!.set === 'pll' && <p>{pllCue(c!, alg)}</p>}</div>
+            {c!.set === 'pll' && <div><h2>How to spot it</h2><p>{seenCue(c!.id, flashState(c!, flash!))}</p></div>}
+            <div><h2>Algorithm</h2><Alg text={alg!} /></div>
+            <div className="shown"><CaseImage c={c!} alg={alg} /><p className="dim">Hold it this way to start the algorithm.</p></div>
           </section>
         )}
       </aside>

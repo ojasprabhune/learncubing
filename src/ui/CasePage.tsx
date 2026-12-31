@@ -37,14 +37,16 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
   const moves = useMemo(() => parseAlg(alg), [alg])
   const run = useRef(0)
 
-  const reset = () => {
+  /** Show the cube just before move `n`, and stop there. */
+  const jump = (n: number) => {
     if (!c || !cube.current) return
     run.current++
     const state = caseState(c, slot, alg)
-    cube.current.setState(state, stickersFor(c, state))
-    setAt(0)
+    cube.current.setState(applyMoves(state, moves.slice(0, n)), stickersFor(c, state))
+    setAt(n)
     setPlaying(false)
   }
+  const reset = () => jump(0)
   useEffect(reset, [c, slot, alg, cubeReady])
 
   useEffect(() => {
@@ -80,7 +82,7 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
       <aside className="side">
         <section className="cell">
           <div className="row"><h2>Algorithm</h2>{at > 0 && <button className="link" onClick={reset}>Reset</button>}</div>
-          <Alg text={alg} at={at || playing ? at : undefined} big />
+          <Alg text={alg} at={at || playing ? at : undefined} big onPick={jump} />
           {c.slots && <Choice label="Slot" value={slot} options={F2L_SLOTS.map((s) => [s, SLOT_NAMES[s]] as const)} onChange={setSlot} />}
         </section>
         <section className="cell act">

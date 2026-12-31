@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pllCue, rowOf, swaps } from '../src/course/cue.ts'
+import { pllCue, rowOf, seenCue, swaps } from '../src/course/cue.ts'
 import { parseAlg } from '../src/cube/alg.ts'
 import { chunk } from '../src/cube/chunks.ts'
 import { applyMoves, sameState, SLOTS } from '../src/cube/cube.ts'
@@ -74,6 +74,56 @@ describe('what to look for', () => {
       for (const s of found) expect(corner(s.from)).toBe(corner(s.to))
       const move = new Map(found.flatMap((s) => (s.both ? [[s.from, s.to], [s.to, s.from]] : [[s.from, s.to]])))
       expect(new Set(move.values())).toEqual(new Set(move.keys()))
+    }
+  })
+})
+
+describe('telling a PLL from two sides', () => {
+  const opposite: Record<string, string> = { F: 'B', B: 'F', L: 'R', R: 'L' }
+  const views = plls.flatMap((c) => [0, 1, 2, 3].flatMap((top) => [0, 1, 2, 3].map((side) => {
+    const state = flashState(c, { top, side })
+    return { id: c.id, state, left: rowOf(state, 'F') as string[], right: rowOf(state, 'R') as string[] }
+  })))
+  type View = (typeof views)[number]
+  /** Read one sentence of a hint and check it against a cube, without the code that wrote it. */
+  const holds = (sentence: string, v: View): boolean => {
+    // Each side from the corner facing you, outward.
+    const out: Record<string, string[]> = { left: [...v.left].reverse(), right: v.right }
+    const spot: Record<string, number> = { 'near end': 0, middle: 1, 'far end': 2 }
+    const side = /^(Left|Right): (.*)$/.exec(sentence)
+    if (side) {
+      const [near, mid, far] = out[side[1].toLowerCase()]
+      switch (side[2]) {
+        case 'a solved bar': return near === mid && mid === far
+        case 'no blocks': return near !== mid && mid !== far && near !== far
+        case 'a block of two at the near end': return near === mid && mid !== far
+        case 'a block of two at the far end': return near !== mid && mid === far
+        case 'headlights with the opposite color between them': return near === far && opposite[near] === mid
+        case 'headlights with a neighboring color between them': return near === far && near !== mid && opposite[near] !== mid
+      }
+    }
+    const colors = /^(Two|Three|All four) colors show$/.exec(sentence)
+    if (colors) return new Set([...v.left, ...v.right]).size === { Two: 2, Three: 3, 'All four': 4 }[colors[1]]
+    const m = /^The (.*?) (match|are opposite colors|are neighboring colors)$/.exec(sentence)
+    if (!m) throw new Error(`can't read "${sentence}"`)
+    const ends = /^two ends of the (left|right) side$/.exec(m[1])
+    const same = /^(near end|middle|far end) and (near end|middle|far end) of the (left|right) side$/.exec(m[1])
+    const both = /^two (near end|middle|far end)s$/.exec(m[1])
+    const mixed = /^(near end|middle|far end) of the left side and the (near end|middle|far end) of the right side$/.exec(m[1])
+    const [a, b] = ends ? [out[ends[1]][0], out[ends[1]][2]] : same ? [out[same[3]][spot[same[1]]], out[same[3]][spot[same[2]]]]
+      : both ? [out.left[spot[both[1]]], out.right[spot[both[1]]]] : [out.left[spot[mixed![1]]], out.right[spot[mixed![2]]]]
+    return m[2] === 'match' ? a === b : m[2] === 'are opposite colors' ? opposite[a] === b : a !== b && opposite[a] !== b
+  }
+
+  it('is true of what is shown, and of no other case, from every angle', () => {
+    expect(views.length).toBe(336)
+    for (const v of views) {
+      const hint = seenCue(v.id, v.state)
+      const sentences = hint.slice(0, -1).split('. ')
+      expect(sentences.length, hint).toBeLessThanOrEqual(4)
+      const fits = views.filter((w) => sentences.every((s) => holds(s, w)))
+      expect(fits, `${v.id}: ${hint}`).toContain(v)
+      expect([...new Set(fits.map((w) => w.id))], hint).toEqual([v.id])
     }
   })
 })

@@ -14,16 +14,16 @@ export function Moves({ moves, at, big }: { moves: readonly Move[]; at?: number;
   )
 }
 
-/** An algorithm in the pieces you'd drill it in, each kept together on its line. */
-export function Chunks({ groups, at, big }: { groups: readonly (readonly Move[])[]; at?: number; big?: boolean }) {
+/** An algorithm in the pieces you'd drill it in, each kept together on its line. With `onPick`, each move can be clicked. */
+export function Chunks({ groups, at, big, onPick }: { groups: readonly (readonly Move[])[]; at?: number; big?: boolean; onPick?: (n: number) => void }) {
   let i = 0
   return (
     <div className={big ? 'chunks big' : 'chunks'}>
-      {groups.map((g, k) => <ol key={k}>{g.map((m) => { const n = i++; return <li key={n} className={at === undefined ? '' : n < at ? 'past' : n === at ? 'now' : ''} aria-current={n === at || undefined}>{m.replace("'", '′')}</li> })}</ol>)}
+      {groups.map((g, k) => <ol key={k}>{g.map((m) => { const n = i++; const text = m.replace("'", '′'); return <li key={n} className={at === undefined ? '' : n < at ? 'past' : n === at ? 'now' : ''} aria-current={n === at || undefined}>{onPick ? <button onClick={(e) => { onPick(n); e.currentTarget.blur() }}>{text}</button> : text}</li> })}</ol>)}
     </div>
   )
 }
-export const Alg = ({ text, at, big }: { text: string; at?: number; big?: boolean }) => <Chunks groups={chunk(parseAlg(text))} at={at} big={big} />
+export const Alg = ({ text, at, big, onPick }: { text: string; at?: number; big?: boolean; onPick?: (n: number) => void }) => <Chunks groups={chunk(parseAlg(text))} at={at} big={big} onPick={onPick} />
 
 export const seconds = (ms: number | null | undefined, digits = 2) => {
   if (ms === null || ms === undefined) return '–'

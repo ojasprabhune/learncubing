@@ -2,8 +2,9 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { ALL_CASES } from '../../src/data/index.ts'
-import { faceAt } from '../../src/cube/cube.ts'
-import { flashState, stickersFor } from '../../src/view/mask.ts'
+import { parseAlg } from '../../src/cube/alg.ts'
+import { applyMoves, faceAt } from '../../src/cube/cube.ts'
+import { caseState, flashState, stickersFor } from '../../src/view/mask.ts'
 import { FakeServer, loggedIn } from './server.ts'
 
 const nav = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click()
@@ -487,4 +488,34 @@ test('settings open over the page you are on, and closing puts you right back', 
   await page.keyboard.press('Escape')
   await expect(popup).toHaveCount(0)
   await expect(page).toHaveURL(/#\/today$/)
+})
+
+test('clicking a move in the algorithm takes the cube to that spot', async ({ page }) => {
+  await new FakeServer().attach(page)
+  // One with middle turns, which move the centers too, and one drawn partly gray.
+  for (const id of ['pll-ub', 'f2l-5']) {
+    const c = ALL_CASES.find((x) => x.id === id)!
+    const alg = parseAlg(c.alg)
+    const start = caseState(c)
+    const only = stickersFor(c, start)
+    const before = (n: number) => [...applyMoves(start, alg.slice(0, n))].map((home, slot, all) => (!only || only.has(home) ? faceAt(Uint8Array.from(all), slot) : 'muted')).join('')
+    await page.goto(`./#/case/${id}`)
+    const moves = page.locator('.chunks.big li')
+    await expect(moves).toHaveCount(alg.length)
+    await expect.poll(() => stickers(page)).toBe(before(0))
+    for (const i of [alg.length - 1, 2, 4, 1]) {
+      await moves.nth(i).getByRole('button').click()
+      await expect(moves.nth(i)).toHaveClass('now')
+      expect(await stickers(page), `${id} before move ${i + 1}`).toBe(before(i))
+    }
+    // Space carries on from there, and jumping mid-play stops it.
+    await page.keyboard.press('Space')
+    await expect(moves.nth(3)).toHaveClass('now')
+    await moves.nth(2).getByRole('button').click()
+    await page.waitForTimeout(900)
+    await expect(moves.nth(2)).toHaveClass('now')
+    expect(await stickers(page)).toBe(before(2))
+    await moves.first().getByRole('button').click()
+    expect(await stickers(page)).toBe(before(0))
+  }
 })

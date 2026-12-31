@@ -146,6 +146,9 @@ main > div > .side { grid-column: span 4; display: grid; gap: 1px; align-content
 .chunks.big { font-size: 28px; line-height: 40px; letter-spacing: -0.01em; gap: calc(1.5 * var(--u)) calc(2.5 * var(--u)); }
 .chunks.big ol { border-bottom: 1px solid var(--dim); gap: 0; margin-inline: -5px; }
 .chunks.big li { padding-inline: 5px; }
+.chunks.big li:has(button) { padding: 0; }
+.chunks button { display: block; padding: 0 5px; letter-spacing: inherit; }
+@media (hover: hover) { .chunks li:not(.now) button:hover { background: #1b1b1a; color: var(--ink); } }
 .answer .chunks:not(.big) { font-size: 20px; line-height: 32px; }
 .swaps { position: absolute; right: calc(1.5 * var(--u)); top: 50%; translate: 0 -50%; width: calc(10 * var(--u)); height: calc(10 * var(--u)); }
 .count { position: relative; }
