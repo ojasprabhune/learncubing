@@ -167,6 +167,7 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
     if (phase === 'setup' && e.key === 'ArrowLeft') void back()
     if ((phase === 'setup' || phase === 'ready') && e.key === 'r') restart()
     if (phase === 'ready' && e.key === 'a') setShown(true)
+    if ((phase === 'rate' || (phase === 'ready' && shown)) && e.key === 'w') void replaySolution()
     if (phase === 'rate' && '123'.includes(e.key)) rate(RATINGS[Number(e.key) - 1][0])
   })
 
@@ -202,7 +203,7 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
       </section>
       <aside className="side">
         {(phase === 'setup' || phase === 'ready') && <section className="cell">
-          <div className="row"><h2>Setup</h2>{phase === 'setup' && setupMode === 'auto' && <button className="link" onClick={(e) => { setPlaying((on) => !on); e.currentTarget.blur() }}>{playing ? 'Pause' : 'Play'}</button>}{(phase === 'setup' || phase === 'ready') && at > 0 && <button className="link" onClick={(e) => { restart(); e.currentTarget.blur() }}>Restart</button>}</div>
+          <div className="row"><h2>Setup</h2>{phase === 'setup' && setupMode === 'auto' && <button className="link" onClick={(e) => { setPlaying((on) => !on); e.currentTarget.blur() }}>{playing ? 'Pause' : 'Play'}</button>}{(phase === 'setup' || phase === 'ready') && at > 0 && <button className="link" onClick={(e) => { restart(); e.currentTarget.blur() }}>Restart <kbd>r</kbd></button>}</div>
           {problem ? <Moves moves={problem.setup} at={setupMode === 'letters' && phase === 'setup' ? undefined : at} big /> : <div className="moves big hold" />}
           <Choice label="How to follow the setup" value={setupMode} options={SETUP_MODES} onChange={(v) => { set('setupMode', v); restart() }} />
         </section>}
@@ -220,7 +221,7 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
         </section>
         {reveal && problem && (
           <section className="cell answer">
-            <div className="row"><h2>Solution</h2><button className="link" onClick={(e) => { void replaySolution(); e.currentTarget.blur() }}>Watch</button></div>
+            <div className="row"><h2>Solution</h2><button className="link" onClick={(e) => { void replaySolution(); e.currentTarget.blur() }}>Watch <kbd>w</kbd></button></div>
             <ol className="steps">
               {problem.steps.map((s, i) => {
                 const c = CASE_BY_ID.get(s.caseId)!

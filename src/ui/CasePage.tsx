@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { parseAlg } from '../cube/alg.ts'
+import { invertMove, parseAlg } from '../cube/alg.ts'
 import { F2L_SLOTS, type F2LSlot } from '../cube/cases.ts'
 import { applyMoves, isSolved, SOLVED } from '../cube/cube.ts'
 import { checkAlg } from '../cube/verify.ts'
@@ -40,19 +40,41 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
   // little later, and pausing and playing in between must not make a turn twice.
   const turning = useRef(false)
   const place = useRef(0)
+  // Where the turn in progress will land.
+  const next = useRef(0)
 
   /** Show the cube just before move `n`, and stop there. */
   const jump = (n: number) => {
     if (!c || !cube.current) return
     run.current++
     turning.current = false
-    place.current = n
+    place.current = next.current = n
     const state = caseState(c, slot, alg)
     cube.current.setState(applyMoves(state, moves.slice(0, n)), stickersFor(c, state))
     setAt(n)
     setPlaying(false)
   }
   const reset = () => jump(0)
+  /** Turn one move on or back. */
+  const turnTo = async (n: number) => {
+    const mine = run.current
+    const from = place.current
+    turning.current = true
+    next.current = n
+    await cube.current?.turn(n > from ? moves[from] : invertMove(moves[n]), 260)
+    if (mine !== run.current) return
+    turning.current = false
+    place.current = n
+    setAt(n)
+  }
+  const step = (by: 1 | -1) => {
+    const n = next.current + by
+    setPlaying(false)
+    if (n < 0 || n > moves.length) return
+    // Pressed faster than the cube turns: skip ahead rather than drop the press.
+    if (turning.current) jump(n)
+    else void turnTo(n)
+  }
   useEffect(reset, [c, slot, alg, cubeReady])
 
   useEffect(() => {
@@ -61,18 +83,19 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
     const mine = run.current
     const t = setTimeout(async () => {
       if (mine !== run.current || turning.current || place.current !== at) return
-      turning.current = true
-      await cube.current?.turn(moves[at], 260)
-      if (mine !== run.current) return
-      turning.current = false
-      place.current = at + 1
-      setAt(at + 1)
+      void turnTo(at + 1)
     }, pause * 1000)
     return () => clearTimeout(t)
   }, [playing, at, moves, pause])
 
   const toggle = () => { if (place.current >= moves.length) { reset(); setPlaying(true) } else setPlaying((on) => !on) }
-  useKeys((e, up) => { if (e.key === ' ') { e.preventDefault(); if (!up) toggle() } })
+  useKeys((e, up) => {
+    if (e.key === ' ') { e.preventDefault(); if (!up) toggle(); return }
+    if (up) return
+    if (e.key === 'r') reset()
+    if (e.key === 'ArrowRight') step(1)
+    if (e.key === 'ArrowLeft') step(-1)
+  })
 
   if (!c) return <p className="cell">No such case. <a href="#/cases">See all cases</a></p>
   const k = p.cases.get(c.id)
@@ -92,7 +115,7 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
       </section>
       <aside className="side">
         <section className="cell">
-          <div className="row"><h2>Algorithm</h2>{at > 0 && <button className="link" onClick={reset}>Reset</button>}</div>
+          <div className="row"><h2>Algorithm</h2>{at > 0 && <button className="link" onClick={(e) => { reset(); e.currentTarget.blur() }}>Reset <kbd>r</kbd></button>}</div>
           <Alg text={alg} at={at || playing ? at : undefined} big onPick={jump} />
           {c.slots && <Choice label="Slot" value={slot} options={F2L_SLOTS.map((s) => [s, SLOT_NAMES[s]] as const)} onChange={setSlot} />}
         </section>

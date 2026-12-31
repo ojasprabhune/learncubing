@@ -8,6 +8,7 @@ export default defineConfig({
   testDir: 'tests/live',
   reporter: 'line',
   timeout: 60_000,
+  expect: { timeout: 15_000 },
   use: { baseURL: live ?? `http://localhost:${port}/learncubing/`, channel: 'chromium', viewport: { width: 1440, height: 900 }, launchOptions: { args: ['--use-angle=metal', '--enable-gpu'] } },
   ...(live ? {} : { webServer: { command: `npx vite preview --port ${port} --strictPort`, port, reuseExistingServer: false } }),
 })

@@ -530,6 +530,7 @@ test('watching the solution again starts it over, and moving on ends it', async 
   await page.keyboard.press('a')
   const watch = page.getByRole('button', { name: 'Watch' })
   for (const gap of [900, 350, 60, 0]) { await watch.click(); await page.waitForTimeout(gap) }
+  await page.keyboard.press('w')
   // Only one of them is left, so it ends solved and stays that way.
   await expect.poll(() => stickers(page), { timeout: 40_000 }).toMatch(SOLVED)
   await page.waitForTimeout(1500)
@@ -587,4 +588,44 @@ test('pausing and playing mid-turn never makes a turn twice', async ({ page }) =
   await expect(page.getByRole('button', { name: /^Solve/ })).toBeVisible({ timeout: 20_000 })
   const setup = (await page.locator('.moves.big li').allTextContents()).map((m) => m.replace('′', "'"))
   expect(await stickers(page)).toBe(drawn(applyMoves(SOLVED_STATE, setup)))
+})
+
+test('a case page steps with arrows and resets with r', async ({ page }) => {
+  await new FakeServer().attach(page)
+  const c = ALL_CASES.find((x) => x.id === 'pll-ub')!
+  const alg = parseAlg(c.alg)
+  const before = (n: number) => { const s = applyMoves(caseState(c), alg.slice(0, n)); return [...s].map((_, slot) => faceAt(s, slot)).join('') }
+  for (const route of ['case', 'learn']) {
+    await page.goto('about:blank')
+    await page.goto(`./#/${route}/pll-ub`)
+    const past = page.locator('.chunks.big .past')
+    await expect.poll(() => stickers(page)).toBe(before(0))
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowRight')
+    await expect.poll(() => stickers(page)).toBe(before(1))
+    // Faster than it turns, and none get lost.
+    for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight')
+    await expect(past).toHaveCount(5)
+    await expect.poll(() => stickers(page)).toBe(before(5))
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft')
+    await expect(past).toHaveCount(2)
+    await expect.poll(() => stickers(page)).toBe(before(2))
+    for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowRight')
+    await expect(past).toHaveCount(alg.length)
+    await expect.poll(() => stickers(page)).toBe(before(alg.length))
+    // Reset stops it as well, even while it's playing.
+    await page.keyboard.press('r')
+    await page.keyboard.press('Space')
+    await expect(past).toHaveCount(1)
+    await page.keyboard.press('r')
+    await page.waitForTimeout(900)
+    await expect(past).toHaveCount(0)
+    expect(await stickers(page)).toBe(before(0))
+    // Typing an algorithm isn't a shortcut.
+    await page.keyboard.press('ArrowRight')
+    await expect(past).toHaveCount(1)
+    await page.getByLabel('Paste your own').fill('')
+    await page.getByLabel('Paste your own').press('r')
+    await expect(past).toHaveCount(1)
+  }
 })
