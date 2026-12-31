@@ -1,9 +1,13 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { bonusOpen } from '../course/plan.ts'
-import { askPassword, edit, exportFile, importFile, logOut, set, useSetting, useStore } from '../store/store.ts'
+import { askPassword, closeSettings, edit, exportFile, importFile, logOut, set, useSetting, useStore } from '../store/store.ts'
 import { Choice, Title } from './bits.tsx'
 
+/** Opens over whatever you're doing, so closing it puts you right back. */
 export function Settings() {
+  const box = useRef<HTMLDialogElement>(null)
+  useEffect(() => { box.current?.showModal() }, [])
+  const close = () => box.current?.close()
   const { progress: p, canSave, waiting, offline } = useStore()
   const pause = useSetting('pause', 0.4)
   const [draft, setDraft] = useState(pause)
@@ -13,6 +17,8 @@ export function Settings() {
   const [stuck, setStuck] = useState(false)
   const last = Number(p.settings.lastBackup ?? 0)
   return (
+    <dialog ref={box} className="sheet" aria-label="Settings" onClose={closeSettings} onClick={(e) => { if (e.target === box.current) close() }}>
+    <button className="x" aria-label="Close" onClick={close}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 1 15 15M15 1 1 15" /></svg></button>
     <div className="settings">
       <Title>Settings</Title>
       <section className="cell when"><strong>{canSave ? 'Logged in' : 'Looking around'}</strong><span className="dim">{!canSave ? 'Nothing you do is saved' : !waiting ? 'Everything is saved' : offline ? `${waiting} not sent yet. The server can't be reached.` : `${waiting} to send`}</span></section>
@@ -39,8 +45,9 @@ export function Settings() {
         }} />
         {message && <p role="status">{message}</p>}
       </Item>
-      <Item name="Starting point" about="Change which cases count as already known."><a className="link" href="#/known">Mark what I know</a></Item>
+      <Item name="Starting point" about="Change which cases count as already known."><a className="link" href="#/known" onClick={close}>Mark what I know</a></Item>
     </div>
+    </dialog>
   )
 }
 

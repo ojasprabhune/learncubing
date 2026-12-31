@@ -3,7 +3,7 @@ import { CASE_BY_ID } from '../data/index.ts'
 import { lessonProblems, reviewProblems } from '../course/session.ts'
 import { inReview } from '../course/progress.ts'
 import { warmUp } from '../problems/client.ts'
-import { add, askPassword, getSnapshot, load, sendNow, sync, useStore, watch } from '../store/store.ts'
+import { add, askPassword, getSnapshot, load, openSettings, sendNow, sync, useStore, watch } from '../store/store.ts'
 import { Title } from './bits.tsx'
 import { CasePage } from './CasePage.tsx'
 import { Cases } from './Cases.tsx'
@@ -16,14 +16,16 @@ import { Settings } from './Settings.tsx'
 import { Timer } from './Timer.tsx'
 import { Today } from './Today.tsx'
 
-const TABS = [['today', 'Today'], ['cases', 'Cases'], ['timer', 'Timer'], ['settings', 'Settings']] as const
+const TABS = [['today', 'Today'], ['cases', 'Cases'], ['timer', 'Timer']] as const
 const TAB_OF: Record<string, string> = { case: 'cases', learn: 'today', practice: 'today', review: 'today', recognize: 'today', known: 'cases' }
 
 export function App() {
-  const { ready, fetching, error, progress, canSave, asking, offline } = useStore()
+  const { ready, fetching, error, progress, canSave, asking, settingsOpen, offline } = useStore()
   const [page = 'today', arg, extra] = useRoute()
   useEffect(() => { void load(); watch(); setTimeout(() => void warmUp(), 800) }, [])
   useEffect(() => { scrollTo(0, 0); sendNow() }, [page, arg])
+  // Settings used to be a page, so an old link to it opens the popup over Today.
+  useEffect(() => { if (page === 'settings') { openSettings(); location.replace('#/today') } }, [page])
   if (!ready) return fetching ? <p className="cell bar" role="status">Getting your progress. The server can take a minute to wake up.</p> : null
   const isNew = canSave && !progress.settings.started && progress.cases.size === 0 && page === 'today'
   return (
@@ -31,9 +33,11 @@ export function App() {
       <nav className={canSave ? 'top' : 'top out'} aria-label="Main">
         <a className="cell brand" href="#/today">Learn Cubing</a>
         {TABS.map(([id, name]) => <a key={id} className="cell" href={`#/${id}`} aria-current={(TAB_OF[page] ?? page) === id ? 'page' : undefined}>{name}</a>)}
-        {!canSave && <button className="cell" onClick={() => void askPassword()}>Log in</button>}
+        <button className="cell" aria-haspopup="dialog" onClick={openSettings}>Settings</button>
+        {!canSave && <button className="cell login" onClick={() => void askPassword()}>Log in</button>}
       </nav>
       {error && <p className="cell bar bad" role="alert">{error}</p>}
+      {settingsOpen && <Settings />}
       {asking && <Login />}
       <main>{isNew && offline ? <Unreached /> : isNew ? <Known first /> : <Page page={page} arg={arg} extra={extra} />}</main>
     </>
@@ -58,7 +62,6 @@ function Page({ page, arg, extra }: { page: string; arg?: string; extra?: string
     case 'recognize': return <Recognize />
     case 'known': return <Known />
     case 'timer': return <Timer />
-    case 'settings': return <Settings />
     default: return <Today />
   }
 }

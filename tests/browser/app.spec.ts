@@ -83,7 +83,7 @@ test('checklist, lesson, 12 problems, reload, export, import', async ({ page, br
   await expect(page.locator('.line.done').filter({ hasText: name })).toContainText('Learned today')
   await expect(page.getByRole('link', { name: /Learn$/ })).toHaveCount(1)
 
-  await nav(page, 'Settings')
+  await page.getByRole('button', { name: 'Settings' }).click()
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()])
   expect(file.suggestedFilename()).toMatch(/^learncubing-\d{4}-\d\d-\d\d\.json$/)
   const path = (await file.path())!
@@ -99,6 +99,7 @@ test('checklist, lesson, 12 problems, reload, export, import', async ({ page, br
   await expect(other.locator('p[role=status]')).toContainText('already here')
   await other.locator('input[type=file]').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('nope') })
   await expect(other.locator('p[role=status]')).toContainText("isn't a Learn Cubing backup")
+  await other.keyboard.press('Escape')
   await nav(other, 'Cases')
   expect(await other.locator('table').innerText()).toBe(before)
   await other.context().close()
@@ -435,4 +436,55 @@ test('a saved setup mode that no longer exists falls back to Auto', async ({ pag
   await expect(page.getByRole('button', { name: 'Auto' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Camera' })).toHaveCount(0)
+})
+
+test('settings open over the page you are on, and closing puts you right back', async ({ page }) => {
+  const server = await new FakeServer().attach(page)
+  await loggedIn(page)
+  await page.goto('./#/practice/pll-y')
+  const popup = page.getByRole('dialog', { name: 'Settings' })
+  const open = page.getByRole('button', { name: 'Settings' })
+  // The Y perm setup is on its way when settings open.
+  await expect(page.locator('.moves.big .past').nth(1)).toBeVisible()
+  await open.click()
+  await expect(popup).toBeVisible()
+  expect(page.url()).toContain('#/practice/pll-y')
+  // Auto-play waits behind it, once the turn in progress lands.
+  await page.waitForTimeout(500)
+  const made = await page.locator('.moves.big .past').count()
+  await page.waitForTimeout(1500)
+  expect(await page.locator('.moves.big .past').count()).toBe(made)
+  await popup.getByRole('slider').focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(popup.locator('output')).toHaveText('0.45 s')
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
+  await expect.poll(() => server.rows.length).toBe(1)
+  await expect.poll(() => page.locator('.moves.big .past').count()).toBeGreaterThan(made)
+
+  // The x and a click outside close it too.
+  await open.click()
+  await popup.getByRole('button', { name: 'Close' }).click()
+  await expect(popup).toHaveCount(0)
+  await open.click()
+  await page.mouse.click(4, 450)
+  await expect(popup).toHaveCount(0)
+
+  // Space belongs to the page again, not to the Settings button.
+  await page.goto('./#/timer')
+  await open.click()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Space')
+  await expect(popup).toHaveCount(0)
+
+  // Its link leads somewhere, so it closes on the way. An old address still works.
+  await open.click()
+  await popup.getByRole('link', { name: 'Mark what I know' }).click()
+  await expect(popup).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/known$/)
+  await page.goto('./#/settings')
+  await expect(popup).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/today$/)
 })

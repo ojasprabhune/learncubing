@@ -37,6 +37,7 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
   // Only known modes count: an old save may name one that's gone.
   const setupMode: SetupMode = useSetting<string>('setupMode', 'auto') === 'letters' ? 'letters' : 'auto'
   const pause = useSetting('pause', 0.4)
+  const { settingsOpen } = useStore()
   const [n, setN] = useState(0)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [failed, setFailed] = useState(false)
@@ -98,15 +99,15 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
     setAt(at - 1)
   }, [problem, at, turnMs, take])
 
-  // On auto, make the next turn after the pause.
+  // On auto, make the next turn after the pause. It waits while settings cover the cube.
   useEffect(() => {
     if (!problem || phase !== 'setup' || !cubeReady) return
     if (at >= problem.setup.length) { setPhase('ready'); return }
-    if (setupMode !== 'auto' || !playing) return
+    if (setupMode !== 'auto' || !playing || settingsOpen) return
     // The first turn waits longer, so you can get your hands in place.
     const t = setTimeout(() => void forward(), at === 0 ? 1400 : pause * 1000)
     return () => clearTimeout(t)
-  }, [problem, phase, at, setupMode, playing, pause, forward, cubeReady])
+  }, [problem, phase, at, setupMode, playing, pause, forward, cubeReady, settingsOpen])
 
   const skipToCase = () => {
     if (!problem) return

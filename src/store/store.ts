@@ -19,9 +19,11 @@ interface Snapshot {
   offline: boolean
   /** The password box is open. */
   asking: boolean
+  /** The settings popup is open. */
+  settingsOpen: boolean
 }
 
-let snap: Snapshot = { ready: false, fetching: false, events: [], progress: emptyProgress(), error: null, canSave: !!getToken(), waiting: 0, offline: false, asking: false }
+let snap: Snapshot = { ready: false, fetching: false, events: [], progress: emptyProgress(), error: null, canSave: !!getToken(), waiting: 0, offline: false, asking: false, settingsOpen: false }
 const listeners = new Set<() => void>()
 const publish = (next: Partial<Snapshot>) => {
   snap = { ...snap, ...next }
@@ -95,6 +97,9 @@ export function add(...bodies: EventBody[]): void {
 
 export const set = (key: string, value: unknown) => add({ type: 'setting', key, value })
 export const useSetting = <T,>(key: string, fallback: T): T => (useProgress().settings[key] as T | undefined) ?? fallback
+
+export const openSettings = () => publish({ settingsOpen: true })
+export const closeSettings = () => { publish({ settingsOpen: false }); sendNow() }
 
 // Logging in
 

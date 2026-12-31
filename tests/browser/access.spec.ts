@@ -59,7 +59,7 @@ test('every way of changing saved things asks for the password', async ({ page }
   await page.goto('./#/settings')
   await asks(() => page.getByRole('button', { name: 'Open now' }).click())
   await asks(() => page.getByRole('button', { name: 'Import' }).click())
-  await asks(() => page.getByRole('main').getByRole('button', { name: 'Log in' }).click())
+  await asks(() => page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Log in' }).click())
   expect(await stored(page)).toBe(0)
   expect(server.calls).toEqual([])
 })
@@ -121,6 +121,7 @@ test('works offline, then catches up, on a second device too', async ({ page, br
   await page.getByRole('button', { name: 'Log out' }).click()
   await expect(page.locator('p.bad[role=status]')).toContainText('would lose them')
   await page.reload()
+  await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.getByText('1 not sent yet')).toBeVisible()
   server.down = false
   await page.evaluate(() => dispatchEvent(new Event('online')))

@@ -34,13 +34,14 @@ kbd { font: inherit; font-size: 14px; opacity: 0.55; margin-left: var(--u); disp
 
 /* Cells and the grid */
 .cell { background: var(--bg); padding: calc(2 * var(--u)); min-width: 0; }
-.top, main > div { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.top, main > div, .sheet > div { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
 main > div { border-top: 0; }
-main > div > * { grid-column: 1 / -1; }
+main > div > *, .sheet > div > * { grid-column: 1 / -1; }
 .top .cell { grid-column: span 2; font-weight: 500; }
 .top .brand { grid-column: span 4; }
 .top.out .brand { grid-column: span 3; }
-.top.out button { grid-column: span 1; text-align: left; font-weight: 500; }
+.top button { text-align: left; }
+.top.out .login { grid-column: span 1; }
 dialog { margin: auto; width: min(calc(100vw - 4 * var(--u)), 440px); border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
 dialog::backdrop { background: rgb(11 11 11 / 0.8); }
 dialog form { display: grid; gap: calc(2 * var(--u)); padding: calc(3 * var(--u)); }
@@ -50,8 +51,8 @@ a.cell { transition: background-color 90ms, color 90ms; }
 @media (hover: hover) { a.cell:hover, .top button:hover, .choice button:hover:not(:disabled), .tiles button:hover { background: #1b1b1a; } }
 [aria-current='page'], .solid, .choice [aria-pressed='true'], .tiles [aria-pressed='true'], .swap [aria-pressed='true'] { background: var(--ink) !important; color: var(--bg) !important; }
 
-main > div > .title { grid-column: span 8; padding: calc(2 * var(--u)) calc(2 * var(--u)) calc(3 * var(--u)); }
-main > div > .when, main > div > .count { grid-column: span 4; display: flex; flex-direction: column; }
+main > div > .title, .sheet > div > .title { grid-column: span 8; padding: calc(2 * var(--u)) calc(2 * var(--u)) calc(3 * var(--u)); }
+main > div > .when, main > div > .count, .sheet > div > .when { grid-column: span 4; display: flex; flex-direction: column; }
 h1 { font-size: clamp(56px, 8.4vw, 128px); line-height: 0.92; font-weight: 500; letter-spacing: -0.045em; word-spacing: 0.08em; text-wrap: balance; }
 .bar { padding-block: calc(1.5 * var(--u)); }
 .bar a { text-decoration: underline; text-underline-offset: 3px; }
@@ -216,7 +217,16 @@ main > div > .face { grid-column: span 8; display: flex; align-items: flex-end; 
 .split li { display: grid; grid-template-columns: 6ch 1fr 5ch 5ch; align-items: center; gap: var(--u); line-height: 32px; font-variant-numeric: tabular-nums; }
 .split i { display: block; height: var(--u); background: var(--ink); }
 
-/* Settings */
+/* Settings: a popup over whatever you're doing */
+.sheet { width: min(calc(100vw - 4 * var(--u)), 1120px); max-height: calc(100dvh - 4 * var(--u)); overscroll-behavior: contain; }
+.sheet > div { border: 0; }
+.sheet .when { padding-right: calc(8 * var(--u)); }
+/* Stays in the corner while a long popup scrolls on a phone. */
+.x { position: sticky; top: 0; z-index: 1; display: block; width: calc(7 * var(--u)); height: calc(7 * var(--u)); margin: 0 0 calc(-7 * var(--u)) auto; padding: calc(2.5 * var(--u)); background: var(--bg); }
+.x:focus-visible { outline-offset: -5px; }
+.x path { stroke: currentColor; stroke-width: 1.5; }
+@media (hover: hover) { .x:hover { background: #1b1b1a; } }
+html:has(.sheet) { overflow: hidden; }
 .item { display: grid; grid-template-columns: subgrid; gap: 1px; }
 .item > :first-child { grid-column: span 6; }
 .item > :last-child { grid-column: span 6; display: grid; gap: var(--u); align-content: start; }
@@ -236,7 +246,7 @@ input[type='range']::-moz-range-thumb { width: var(--u); height: calc(3 * var(--
   .top .cell { grid-column: span 3; padding-inline: var(--u); text-align: center; }
   .top.out { display: flex; }
   .top.out .cell { flex: 1 1 auto; text-align: center; padding-inline: 6px; }
-  main > div > .title, main > div > .when, main > div > .count, main > div > .stage, main > div > .side, main > div > .face { grid-column: 1 / -1; }
+  main > div > .title, main > div > .when, main > div > .count, main > div > .stage, main > div > .side, main > div > .face, .sheet > div > .title, .sheet > div > .when { grid-column: 1 / -1; }
   .graph { height: calc(26 * var(--u)); }
   main > div > .stage { min-height: 0; }
   .practice, .timer { grid-template-rows: none; min-height: 0; }
