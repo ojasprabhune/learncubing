@@ -20,7 +20,8 @@ const SOLVED = /^(.)\1{8}(.)\2{8}(.)\3{8}(.)\4{8}(.)\5{8}(.)\6{8}$/
 let errors: string[] = []
 test.beforeEach(({ page }) => {
   errors = []
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  // The web font comes from elsewhere. If it doesn't load, that's the connection, not the app.
+  page.on('console', (m) => { if (m.type() === 'error' && !/typekit/.test(m.location().url)) errors.push(m.text()) })
   page.on('pageerror', (e) => errors.push(String(e)))
 })
 test.afterEach(() => expect(errors).toEqual([]))
@@ -736,4 +737,49 @@ test('leaving a recognize round or a review keeps your place', async ({ page }) 
   await expect(page.getByText('4 of 5 known')).toBeVisible()
   await nav(page, 'Today')
   await expect(page.locator('.line.done').filter({ hasText: 'Recognize' })).toContainText('Done for today')
+})
+
+test('a setup can be clicked and stepped to any spot, even after it ends', async ({ page }) => {
+  await begin(page, ['T perm'])
+  await page.goto('./#/practice/pll-y')
+  const moves = page.locator('.moves.big li')
+  const past = page.locator('.moves.big .past')
+  await moves.first().waitFor()
+  const setup = (await moves.allTextContents()).map((m) => m.replace('′', "'"))
+  const after = (n: number) => { const s = applyMoves(SOLVED_STATE, setup.slice(0, n)); return [...s].map((_, slot) => faceAt(s, slot)).join('') }
+  const isAt = async (n: number) => { await expect(past).toHaveCount(n); await expect.poll(() => stickers(page)).toBe(after(n)) }
+  // Clicking while it plays goes there and stops.
+  await expect(past).toHaveCount(1)
+  for (const n of [6, 2, 5]) { await moves.nth(n).getByRole('button').click(); await isAt(n) }
+  await page.waitForTimeout(900)
+  await isAt(5)
+  // Fast presses all count.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight')
+  await isAt(8)
+  await page.keyboard.press('ArrowLeft')
+  await isAt(7)
+  // Playing carries on from there, to the case.
+  await page.keyboard.press('Space')
+  await expect(page.getByRole('button', { name: /^Solve/ })).toBeVisible({ timeout: 30_000 })
+  await isAt(setup.length)
+  // Back into the setup from the end, by key and by click, also while the solution is playing.
+  await page.keyboard.press('ArrowLeft')
+  await isAt(setup.length - 1)
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('button', { name: /^Solve/ })).toBeVisible()
+  await isAt(setup.length)
+  await page.keyboard.press('a')
+  await page.keyboard.press('w')
+  await page.waitForTimeout(700)
+  await moves.nth(3).getByRole('button').click()
+  await page.waitForTimeout(900)
+  await isAt(3)
+  // Solving right after a step back starts from the case.
+  await moves.last().getByRole('button').click()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('button', { name: /^Solve/ })).toBeVisible()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(600)
+  expect([after(setup.length), after(setup.length - 1)]).toContain(await stickers(page))
 })

@@ -135,6 +135,8 @@ main > div > .side { grid-column: span 4; display: grid; gap: 1px; align-content
 .moves { display: flex; flex-wrap: wrap; gap: 0 calc(1.5 * var(--u)); font-size: 20px; line-height: 32px; }
 .moves.big { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; font-size: 28px; line-height: 40px; letter-spacing: -0.01em; margin-inline: calc(-1 * var(--u)); }
 .moves.big li { padding-left: var(--u); }
+.moves.big li:has(button) { padding: 0; }
+.moves button { display: block; width: 100%; padding: 0 0 0 var(--u); letter-spacing: inherit; text-align: left; }
 .moves .past { color: #5c5c59; }
 .moves .now { background: var(--ink); color: var(--bg); }
 .moves:not(.big) .now { margin-inline: -4px; padding-inline: 4px; }
@@ -148,7 +150,7 @@ main > div > .side { grid-column: span 4; display: grid; gap: 1px; align-content
 .chunks.big li { padding-inline: 5px; }
 .chunks.big li:has(button) { padding: 0; }
 .chunks button { display: block; padding: 0 5px; letter-spacing: inherit; }
-@media (hover: hover) { .chunks li:not(.now) button:hover { background: #1b1b1a; color: var(--ink); } }
+@media (hover: hover) { :is(.chunks, .moves) li:not(.now) button:hover { background: #1b1b1a; color: var(--ink); } }
 .answer .chunks:not(.big) { font-size: 20px; line-height: 32px; }
 .swaps { position: absolute; right: calc(1.5 * var(--u)); top: 50%; translate: 0 -50%; width: calc(10 * var(--u)); height: calc(10 * var(--u)); }
 .count { position: relative; }

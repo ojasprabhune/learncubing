@@ -61,6 +61,8 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
   // How many turns the cube has really made. The page catches up a little later, and pausing and
   // playing in between must not make a turn twice.
   const place = useRef(0)
+  // Where the turn in progress will land.
+  const next = useRef(0)
   // Which showing of the solution is on. Starting another, or moving on, ends the one before.
   const watching = useRef(0)
 
@@ -82,34 +84,47 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
     // Paint right here, not in a later effect, or a fast key press gets painted over.
     turning.current = false
     latest.current++
-    place.current = 0
+    place.current = next.current = 0
     watching.current++
     cube.current?.setState(SOLVED)
     setPhase('setup'); setAt(0); setPlaying(true); setMs(0); setShown(false); setRatings([]); setTake((t) => t + 1)
   }, [])
 
   const turnMs = Math.round(Math.min(260, 120 + pause * 260))
-  const forward = useCallback(async () => {
-    if (!problem || turning.current || place.current !== at || at >= problem.setup.length) return
-    turning.current = true
+  /** Turn one move on or back. Going back from the end of a setup returns to it. */
+  const turnTo = useCallback(async (to: number) => {
+    if (!problem) return
     const now = latest.current
-    await cube.current?.turn(problem.setup[at], turnMs)
+    const from = place.current
+    turning.current = true
+    next.current = to
+    await cube.current?.turn(to > from ? problem.setup[from] : invertMove(problem.setup[to]), turnMs)
     if (now !== latest.current) return
     turning.current = false
-    place.current = at + 1
-    setAt(at + 1)
-  }, [problem, at, turnMs, take])
-  const back = useCallback(async () => {
-    if (!problem || turning.current || place.current !== at || at === 0) return
+    place.current = to
+    setAt(to)
+    if (to < problem.setup.length) { setPhase('setup'); setShown(false) }
+  }, [problem, turnMs])
+  /** Show the cube just before move `to` of the setup, and stop there. */
+  const jump = (to: number) => {
+    if (!problem) return
+    latest.current++
+    watching.current++
+    turning.current = false
+    place.current = next.current = to
+    cube.current?.setState(stateAfter(problem, to))
+    setAt(to); setPlaying(false); setShown(false)
+    setPhase(to < problem.setup.length ? 'setup' : 'ready')
+  }
+  const step = (by: 1 | -1) => {
+    if (!problem) return
+    const to = next.current + by
     setPlaying(false)
-    turning.current = true
-    const now = latest.current
-    await cube.current?.turn(invertMove(problem.setup[at - 1]), turnMs)
-    if (now !== latest.current) return
-    turning.current = false
-    place.current = at - 1
-    setAt(at - 1)
-  }, [problem, at, turnMs, take])
+    if (to < 0 || to > problem.setup.length) return
+    // Pressed faster than the cube turns, or while the solution plays: go straight there.
+    if (turning.current || shown) jump(to)
+    else void turnTo(to)
+  }
 
   // Taking back a rating returns to a problem that's already solved, so there's no setup to show.
   useEffect(() => {
@@ -122,21 +137,23 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
     if (at >= problem.setup.length) { setPhase('ready'); return }
     if (setupMode !== 'auto' || !playing || settingsOpen) return
     // The first turn waits longer, so you can get your hands in place.
-    const t = setTimeout(() => void forward(), at === 0 ? 1400 : pause * 1000)
+    const t = setTimeout(() => { if (!turning.current && place.current === at) void turnTo(at + 1) }, at === 0 ? 1400 : pause * 1000)
     return () => clearTimeout(t)
-  }, [problem, phase, at, setupMode, playing, pause, forward, cubeReady, settingsOpen])
+  }, [problem, phase, at, setupMode, playing, pause, turnTo, cubeReady, settingsOpen, take])
 
   const skipToCase = () => {
     if (!problem) return
+    latest.current++
+    turning.current = false
     cube.current?.setState(stateAfter(problem, problem.setup.length))
-    place.current = problem.setup.length
+    place.current = next.current = problem.setup.length
     setAt(problem.setup.length)
     setPhase('ready')
   }
   const start = () => {
     // Watching the solution first leaves the cube solved, or partway there.
     watching.current++
-    if (problem) cube.current?.setState(stateAfter(problem, problem.setup.length))
+    skipToCase()
     startedAt.current = performance.now()
     setPhase('timing')
   }
@@ -199,8 +216,8 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
       return
     }
     if (up) return
-    if (phase === 'setup' && e.key === 'ArrowRight') { setPlaying(false); void forward() }
-    if (phase === 'setup' && e.key === 'ArrowLeft') void back()
+    if (phase === 'setup' && e.key === 'ArrowRight') step(1)
+    if ((phase === 'setup' || phase === 'ready') && e.key === 'ArrowLeft') step(-1)
     if ((phase === 'setup' || phase === 'ready') && e.key === 'r') restart()
     if ((phase === 'timing' || phase === 'rate') && e.key === 'r') redo()
     if ((phase === 'setup' || phase === 'ready') && e.key === 'u') undoLast()
@@ -243,7 +260,7 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
       <aside className="side">
         {(phase === 'setup' || phase === 'ready') && <section className="cell">
           <div className="row"><h2>Setup</h2>{phase === 'setup' && setupMode === 'auto' && <button className="link" onClick={(e) => { setPlaying((on) => !on); e.currentTarget.blur() }}>{playing ? 'Pause' : 'Play'}</button>}{(phase === 'setup' || phase === 'ready') && at > 0 && <button className="link" onClick={(e) => { restart(); e.currentTarget.blur() }}>Restart <kbd>r</kbd></button>}</div>
-          {problem ? <Moves moves={problem.setup} at={setupMode === 'letters' && phase === 'setup' ? undefined : at} big /> : <div className="moves big hold" />}
+          {problem ? <Moves moves={problem.setup} at={setupMode === 'letters' && phase === 'setup' && at === 0 ? undefined : at} big onPick={jump} /> : <div className="moves big hold" />}
           <Choice label="How to follow the setup" value={setupMode} options={SETUP_MODES} onChange={(v) => { set('setupMode', v); restart() }} />
         </section>}
         <section className="cell act">

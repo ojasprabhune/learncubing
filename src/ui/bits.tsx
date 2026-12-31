@@ -3,15 +3,20 @@ import { parseAlg } from '../cube/alg.ts'
 import { chunk } from '../cube/chunks.ts'
 import type { Move } from '../cube/cube.ts'
 
-/** Moves in even columns, so your eye can find its place again. `at` marks the current one. */
-export function Moves({ moves, at, big }: { moves: readonly Move[]; at?: number; big?: boolean }) {
+/** Moves in even columns, so your eye can find its place again. `at` marks the current one. With `onPick`, each can be clicked. */
+export function Moves({ moves, at, big, onPick }: { moves: readonly Move[]; at?: number; big?: boolean; onPick?: (n: number) => void }) {
   return (
     <ol className={big ? 'moves big' : 'moves'}>
       {moves.map((m, i) => (
-        <li key={i} className={at === undefined ? '' : i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at || undefined}>{m.replace("'", '′')}</li>
+        <li key={i} className={at === undefined ? '' : i < at ? 'past' : i === at ? 'now' : ''} aria-current={i === at || undefined}><MoveText move={m} onPick={onPick && (() => onPick(i))} /></li>
       ))}
     </ol>
   )
+}
+
+function MoveText({ move, onPick }: { move: Move; onPick?: () => void }) {
+  const text = move.replace("'", '′')
+  return onPick ? <button onClick={(e) => { onPick(); e.currentTarget.blur() }}>{text}</button> : text
 }
 
 /** An algorithm in the pieces you'd drill it in, each kept together on its line. With `onPick`, each move can be clicked. */
@@ -19,7 +24,7 @@ export function Chunks({ groups, at, big, onPick }: { groups: readonly (readonly
   let i = 0
   return (
     <div className={big ? 'chunks big' : 'chunks'}>
-      {groups.map((g, k) => <ol key={k}>{g.map((m) => { const n = i++; const text = m.replace("'", '′'); return <li key={n} className={at === undefined ? '' : n < at ? 'past' : n === at ? 'now' : ''} aria-current={n === at || undefined}>{onPick ? <button onClick={(e) => { onPick(n); e.currentTarget.blur() }}>{text}</button> : text}</li> })}</ol>)}
+      {groups.map((g, k) => <ol key={k}>{g.map((m) => { const n = i++; return <li key={n} className={at === undefined ? '' : n < at ? 'past' : n === at ? 'now' : ''} aria-current={n === at || undefined}><MoveText move={m} onPick={onPick && (() => onPick(n))} /></li> })}</ol>)}
     </div>
   )
 }
