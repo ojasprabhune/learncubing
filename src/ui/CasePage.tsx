@@ -6,7 +6,8 @@ import { checkAlg } from '../cube/verify.ts'
 import { pllCue } from '../course/cue.ts'
 import { algKey, inReview, recent } from '../course/progress.ts'
 import { CASE_BY_ID } from '../data/index.ts'
-import { add, useProgress, useSetting } from '../store/store.ts'
+import { getRun } from '../store/runs.ts'
+import { add, resetCase, useProgress, useSetting } from '../store/store.ts'
 import type { Cube3D } from '../view/Cube3D.ts'
 import { caseState, stickersFor } from '../view/mask.ts'
 import { Alg, Choice, Fact, seconds, Title, useKeys } from './bits.tsx'
@@ -100,6 +101,7 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
   if (!c) return <p className="cell">No such case. <a href="#/cases">See all cases</a></p>
   const k = p.cases.get(c.id)
   const loops = repeats(alg)
+  const left = getRun(`lesson/${c.id}/0`)
   const note = c.set === 'pll' ? pllCue(c, alg) : c.note
   const mine = p.algs.has(algKey(c.id, slot))
   const options = [standard, ...(slot === 'FR' ? c.alts : [])]
@@ -120,7 +122,7 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
           {c.slots && <Choice label="Slot" value={slot} options={F2L_SLOTS.map((s) => [s, SLOT_NAMES[s]] as const)} onChange={setSlot} />}
         </section>
         <section className="cell act">
-          <a className="solid" href={`#/practice/${c.id}`}>{lesson ? 'Start 12 problems' : 'Practice'}</a>
+          <a className="solid" href={`#/practice/${c.id}`}>{left ? `Continue, ${left.rows.length} of ${left.items.length} done` : lesson ? 'Start 12 problems' : 'Practice'}</a>
           {loops > 1 && slot === 'FR' && <p className="dim">To drill without a setup, start solved and do it {loops === 2 ? 'twice' : `${loops} times`}. The cube ends solved.</p>}
         </section>
         {k && (
@@ -143,9 +145,22 @@ export function CasePage({ id, lesson }: { id: string; lesson?: boolean }) {
         </section>
         <section className="cell">
           <button className="link" onClick={() => add({ type: 'known', caseId: c.id, known: !inReview(k) })} disabled={k?.learned}>{k?.learned ? 'In your reviews' : k?.known ? 'Remove from my reviews' : 'I already know this one'}</button>
+          {k && (k.attempts > 0 || k.learned || k.spotted.length > 0 || k.unspotted) && <Reset key={c.id} name={c.name} onReset={() => resetCase(c.id)} />}
         </section>
       </aside>
     </div>
+  )
+}
+
+/** Two clicks, because it takes back everything you've done on the case. */
+function Reset({ name, onReset }: { name: string; onReset: () => void }) {
+  const [sure, setSure] = useState(false)
+  if (!sure) return <button className="link" onClick={() => setSure(true)}>Reset this case</button>
+  return (
+    <>
+      <p>{`This erases your tries and times for ${name} and makes it new again.`}</p>
+      <div className="choice"><button onClick={onReset}>Erase</button><button onClick={() => setSure(false)}>Cancel</button></div>
+    </>
   )
 }
 

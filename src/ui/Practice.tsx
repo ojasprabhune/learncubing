@@ -8,7 +8,8 @@ import { recent } from '../course/progress.ts'
 import { getProblem } from '../problems/client.ts'
 import type { Problem, ProblemSpec } from '../problems/problem.ts'
 import type { EventBody, Rating } from '../store/events.ts'
-import { add, askPassword, set, useProgress, useSetting, useStore } from '../store/store.ts'
+import { dropRuns, saveRun, type Row, type Run } from '../store/runs.ts'
+import { add, askPassword, set, undo, useProgress, useSetting, useStore } from '../store/store.ts'
 import type { Cube3D } from '../view/Cube3D.ts'
 import { Chunks, Choice, Digits, Moves, seconds, Title, useKeys } from './bits.tsx'
 import { CubeView } from './CubeView.tsx'
@@ -20,13 +21,13 @@ const RATINGS: readonly (readonly [Rating, string])[] = [['got', 'Got it'], ['sl
 
 const WORDS = Object.fromEntries(RATINGS) as Record<Rating, string>
 
-interface Row { names: string; ms: number; rating: Rating }
-
-export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after }: {
+export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, after }: {
   title: string
   /** The title for one problem, when naming the case would give it away. */
   titleAt?: (n: number) => string
-  specs: ProblemSpec[]
+  /** What this set is saved under, so you can leave and pick it up again. */
+  name: string
+  run: Run<ProblemSpec>
   mode: Mode
   onDone: (rows: Row[]) => void
   doneLabel: string
@@ -34,11 +35,12 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
   after: readonly (readonly [string, string])[]
 }) {
   const progress = useProgress()
+  const specs = run.items
   // Only known modes count: an old save may name one that's gone.
   const setupMode: SetupMode = useSetting<string>('setupMode', 'auto') === 'letters' ? 'letters' : 'auto'
   const pause = useSetting('pause', 0.4)
   const { settingsOpen } = useStore()
-  const [n, setN] = useState(0)
+  const [n, setN] = useState(run.rows.length)
   const [problem, setProblem] = useState<Problem | null>(null)
   const [failed, setFailed] = useState(false)
   const [phase, setPhase] = useState<Phase>('setup')
@@ -47,7 +49,9 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
   const [ms, setMs] = useState(0)
   const [shown, setShown] = useState(false)
   const [ratings, setRatings] = useState<Rating[]>([])
-  const [rows, setRows] = useState<Row[]>([])
+  const [rows, setRows] = useState<Row[]>(run.rows)
+  // The events each finished problem saved, for taking them back.
+  const saved = useRef(run.saved)
   const [take, setTake] = useState(0)
   const cube = useRef<Cube3D | null>(null)
   const [cubeReady, setCubeReady] = useState(false)
@@ -108,6 +112,11 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
     setAt(at - 1)
   }, [problem, at, turnMs, take])
 
+  // Taking back a rating returns to a problem that's already solved, so there's no setup to show.
+  useEffect(() => {
+    if (phase === 'rate' && problem && cubeReady) cube.current?.setState(stateAfter(problem, problem.setup.length))
+  }, [problem, cubeReady])
+
   // On auto, make the next turn after the pause. It waits while settings cover the cube.
   useEffect(() => {
     if (!problem || phase !== 'setup' || !cubeReady) return
@@ -134,13 +143,41 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
   }
   const stop = () => { setMs(performance.now() - startedAt.current); setPhase('rate') }
 
+  /** Throw this try away and time the same case again, with no new setup. */
+  const redo = () => {
+    if (!problem) return
+    watching.current++
+    setRatings([]); setMs(0); setShown(false)
+    skipToCase()
+  }
+  /** Take back the last rating, and go back to give it again. */
+  const undoLast = () => {
+    const last = rows.at(-1)
+    if (!last) return
+    undo(saved.current.at(-1)!)
+    saved.current = saved.current.slice(0, -1)
+    const left = rows.slice(0, -1)
+    setRows(left)
+    saveRun(name, { items: specs, rows: left, saved: saved.current })
+    restart(); setN(left.length); setProblem(null); setPhase('rate'); setMs(last.ms)
+  }
+  /** Back to the first problem. What you've already done still counts as practice. */
+  const startOver = () => {
+    dropRuns(name)
+    saved.current = []
+    setRows([]); restart(); setN(0); setProblem(null)
+  }
+
   const finish = (all: Rating[]) => {
     if (!problem) return
     const one = problem.steps.length === 1
-    add(...problem.steps.map((s, i): EventBody => ({ type: 'attempt', caseId: s.caseId, ...(s.slot && s.slot !== 'FR' ? { slot: s.slot } : {}), rating: all[i], ...(one ? { ms: Math.round(ms) } : {}), mode })))
+    const ids = add(...problem.steps.map((s, i): EventBody => ({ type: 'attempt', caseId: s.caseId, ...(s.slot && s.slot !== 'FR' ? { slot: s.slot } : {}), rating: all[i], ...(one ? { ms: Math.round(ms) } : {}), mode })))
     const worst = all.includes('forgot') ? 'forgot' : all.includes('slow') ? 'slow' : 'got'
     const next = [...rows, { names: problem.steps.map((s) => CASE_BY_ID.get(s.caseId)!.name).join(', '), ms, rating: worst as Rating }]
     setRows(next)
+    saved.current = [...saved.current, ids]
+    if (specAt(n + 1)) saveRun(name, { items: specs, rows: next, saved: saved.current })
+    else dropRuns(name)
     // Reset on the way out, so nothing is left to undo when the next problem lands.
     if (specAt(n + 1)) { restart(); setN(n + 1); setProblem(null) }
     else { setPhase('done'); onDone(next) }
@@ -166,6 +203,8 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
     if (phase === 'setup' && e.key === 'ArrowRight') { setPlaying(false); void forward() }
     if (phase === 'setup' && e.key === 'ArrowLeft') void back()
     if ((phase === 'setup' || phase === 'ready') && e.key === 'r') restart()
+    if ((phase === 'timing' || phase === 'rate') && e.key === 'r') redo()
+    if ((phase === 'setup' || phase === 'ready') && e.key === 'u') undoLast()
     if (phase === 'ready' && e.key === 'a') setShown(true)
     if ((phase === 'rate' || (phase === 'ready' && shown)) && e.key === 'w') void replaySolution()
     if (phase === 'rate' && '123'.includes(e.key)) rate(RATINGS[Number(e.key) - 1][0])
@@ -194,6 +233,7 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
       <section className="cell count">
         <strong><Digits>{String(n + 1)}</Digits> / {specs.length}</strong>
         <span className="dim">{kind}</span>
+        <Back off={!rows.length || phase === 'timing' || phase === 'rate'} onUndo={undoLast} onStartOver={startOver} />
       </section>
       <section className="cell stage">
         <CubeView label="3D cube showing the current position" onReady={(c) => { cube.current = c; setCubeReady(!!c) }} />
@@ -211,7 +251,7 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
           {phase === 'setup' && setupMode === 'letters' && <button className="solid" onClick={skipToCase}>Setup done <kbd>space</kbd></button>}
           {phase === 'ready' && <button className="solid" onClick={start}>Solve <kbd>space</kbd></button>}
           {phase === 'timing' && <button className="clock" onPointerDown={stop}><Running from={startedAt.current} /></button>}
-          {phase === 'rate' && <p className="clock"><Digits>{seconds(ms)}</Digits></p>}
+          {phase === 'rate' && <div className="row"><p className="clock"><Digits>{seconds(ms)}</Digits></p><button className="link" onClick={(e) => { redo(); e.currentTarget.blur() }}>Redo <kbd>r</kbd></button></div>}
           {phase === 'rate' && problem && (
             <div className="choice rate" role="group" aria-label={`How did ${CASE_BY_ID.get(problem.steps[ratings.length]?.caseId)?.name} go?`}>
               {RATINGS.map(([r, text], i) => <button key={r} onClick={() => rate(r)}><kbd>{i + 1}</kbd>{text}</button>)}
@@ -238,6 +278,16 @@ export function Practice({ title, titleAt, specs, mode, onDone, doneLabel, after
         )}
       </aside>
     </div>
+  )
+}
+
+/** Ways back in a set. Always takes its space, so nothing moves when it shows. */
+export function Back({ off, onUndo, onStartOver }: { off: boolean; onUndo: () => void; onStartOver: () => void }) {
+  return (
+    <span className={off ? 'row tight off' : 'row tight'}>
+      <button className="link" onClick={(e) => { onUndo(); e.currentTarget.blur() }}>Undo last <kbd>u</kbd></button>
+      <button className="link" onClick={(e) => { onStartOver(); e.currentTarget.blur() }}>Start over</button>
+    </span>
   )
 }
 
@@ -271,4 +321,3 @@ export function Running({ from }: { from: number }) {
   }, [])
   return <Digits>{seconds(Math.max(0, now - from), 1)}</Digits>
 }
-export type { Row }

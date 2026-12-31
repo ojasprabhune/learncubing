@@ -629,3 +629,111 @@ test('a case page steps with arrows and resets with r', async ({ page }) => {
     await expect(past).toHaveCount(1)
   }
 })
+
+/** One problem, from its setup in letters to a rating. */
+const doOne = async (page: Page, rating = '1') => {
+  await expect(page.getByRole('button', { name: /Setup done/ })).toBeVisible()
+  await page.locator('.moves.big li').first().waitFor()
+  for (let k = 0; k < 3; k++) { await page.keyboard.press('Space'); await page.waitForTimeout(80) }
+  await page.keyboard.press(rating)
+}
+const counter = (page: Page) => page.locator('.count .digits').first()
+const countIs = (page: Page, n: number) => expect(counter(page)).toHaveAttribute('aria-label', String(n))
+
+test('a time by accident can be redone, a rating undone, and a lesson picked up where you left it', async ({ page }) => {
+  await begin(page, ['T perm'])
+  await page.goto('./#/practice/pll-y')
+  await page.getByRole('button', { name: 'Letters' }).click()
+  await doOne(page)
+  await countIs(page, 2)
+
+  // Space too early: redo keeps the cube on the case, with no new setup.
+  await page.locator('.moves.big li').first().waitFor()
+  await page.keyboard.press('Space')
+  const start = await stickers(page)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Space')
+  await page.getByRole('button', { name: /^Redo/ }).click()
+  await expect(page.getByRole('button', { name: /^Solve/ })).toBeVisible()
+  await countIs(page, 2)
+  expect(await stickers(page)).toBe(start)
+  // The same with the key, while the clock runs.
+  await page.keyboard.press('Space')
+  await expect(page.locator('button.clock')).toBeVisible()
+  await page.keyboard.press('r')
+  await expect(page.getByRole('button', { name: /^Solve/ })).toBeVisible()
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(80)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('3')
+  await countIs(page, 3)
+
+  // Wrong button: undo goes back to give it again.
+  await page.getByRole('button', { name: /^Undo last/ }).click()
+  await countIs(page, 2)
+  await expect.poll(() => stickers(page)).toBe(start)
+  await page.keyboard.press('1')
+  await countIs(page, 3)
+
+  // Leave, come back tomorrow or after a reload, and it's all still there.
+  await nav(page, 'Today')
+  await page.goto('./#/case/pll-y')
+  await page.reload()
+  await page.getByRole('link', { name: 'Continue, 2 of 12 done' }).click()
+  await countIs(page, 3)
+  await doOne(page)
+  await countIs(page, 4)
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await countIs(page, 1)
+  await page.goto('./#/case/pll-y')
+  await expect(page.getByRole('link', { name: /^Practice/ })).toBeVisible()
+  // The undone miss doesn't count, and neither do the redone tries.
+  await expect(page.locator('.facts')).toContainText('Tries3')
+  await expect(page.locator('.facts')).toContainText('Misses0')
+
+  // Resetting the case makes it new.
+  await page.getByRole('button', { name: 'Reset this case' }).click()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.locator('.facts')).toContainText('Tries3')
+  await page.getByRole('button', { name: 'Reset this case' }).click()
+  await page.getByRole('button', { name: 'Erase' }).click()
+  await expect(page.locator('.facts')).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'I already know this one' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Reset this case' })).toHaveCount(0)
+})
+
+test('leaving a recognize round or a review keeps your place', async ({ page }) => {
+  await begin(page, ['T perm', 'Ua perm', 'Y perm', 'OLL 27', 'OLL 45'])
+  await page.goto('./#/recognize')
+  await page.keyboard.press('Space')
+  const title = () => page.getByRole('heading', { level: 1 }).textContent()
+  const names: string[] = []
+  for (let i = 0; i < 2; i++) { await countIs(page, i + 1); await page.waitForTimeout(60); await page.keyboard.press('Space'); names.push((await title())!); await page.keyboard.press('1') }
+  // An accidental stop goes to the end of the round.
+  await page.keyboard.press('Space')
+  const early = (await title())!
+  await page.keyboard.press('r')
+  await countIs(page, 3)
+  // Undo returns to the answer before.
+  await page.keyboard.press('u')
+  await countIs(page, 2)
+  await heading(page, names[1])
+  await page.keyboard.press('2')
+  await countIs(page, 3)
+
+  await nav(page, 'Today')
+  const line = page.locator('.line').filter({ hasText: 'Recognize' })
+  await expect(line).toContainText('2 of 5 done')
+  await expect(line).toContainText('Continue')
+  await page.reload()
+  await line.click()
+  await countIs(page, 3)
+  await page.keyboard.press('Space')
+  for (let i = 3; i <= 5; i++) { await countIs(page, i); await page.waitForTimeout(60); await page.keyboard.press('Space'); names.push((await title())!); await page.keyboard.press('1') }
+  expect(new Set(names).size).toBe(5)
+  expect(names[4]).toBe(early)
+  await expect(page.getByText('4 of 5 known')).toBeVisible()
+  await nav(page, 'Today')
+  await expect(page.locator('.line.done').filter({ hasText: 'Recognize' })).toContainText('Done for today')
+})

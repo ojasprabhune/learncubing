@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CASE_BY_ID } from '../data/index.ts'
-import { lessonProblems, reviewProblems } from '../course/session.ts'
+import { lessonProblems, reviewProblems, withYourAlg } from '../course/session.ts'
+import type { ProblemSpec } from '../problems/problem.ts'
 import { inReview } from '../course/progress.ts'
 import { warmUp } from '../problems/client.ts'
+import { getRun, type Run } from '../store/runs.ts'
 import { add, askPassword, getSnapshot, load, openSettings, sendNow, sync, useStore, watch } from '../store/store.ts'
 import { Title } from './bits.tsx'
 import { CasePage } from './CasePage.tsx'
@@ -69,13 +71,24 @@ function Page({ page, arg, extra }: { page: string; arg?: string; extra?: string
 /** Freeze the problem list when a run starts, so ratings don't reshuffle it halfway. */
 const useOnce = <T,>(make: () => T): T => useMemo(make, [])
 
+/** The set you left halfway, or a new one. */
+const pickUp = (name: string, make: () => ProblemSpec[]): Run<ProblemSpec> => {
+  const kept = getRun<ProblemSpec>(name)
+  if (!kept || !kept.items.every((s) => s.parts.every((x) => CASE_BY_ID.has(x.caseId)))) return { items: make(), rows: [], saved: [] }
+  // You may have swapped an algorithm since.
+  const p = getSnapshot().progress
+  return { ...kept, items: kept.items.map((s) => ({ ...s, parts: s.parts.map(({ caseId, slot }) => withYourAlg(p, { caseId, ...(slot ? { slot } : {}) })) })) }
+}
+
 function Lesson({ id, page }: { id: string; page: number }) {
-  const specs = useOnce(() => lessonProblems(getSnapshot().progress, id, page))
+  const name = `lesson/${id}/${page}`
+  const run = useOnce(() => pickUp(name, () => lessonProblems(getSnapshot().progress, id, page)))
+  const specs = run.items
   const c = CASE_BY_ID.get(id)!
   // From the first older case on, the title would give the answer away.
   const alone = specs.findIndex((s) => s.parts.some((x) => x.caseId !== id))
   return (
-    <Practice title={c.name} titleAt={(n) => (alone < 0 || n < alone ? c.name : 'Mixed')} specs={specs} mode="lesson" doneLabel={`${c.name} is in your reviews now.`} onDone={() => {
+    <Practice title={c.name} titleAt={(n) => (alone < 0 || n < alone ? c.name : 'Mixed')} name={name} run={run} mode="lesson" doneLabel={`${c.name} is in your reviews now.`} onDone={() => {
       if (!getSnapshot().progress.cases.get(id)?.learned) add({ type: 'learned', caseId: id })
       sendNow()
     }} after={[['More problems', `practice/${id}/${page + 1}`], ['Today', 'today']]} />
@@ -84,10 +97,10 @@ function Lesson({ id, page }: { id: string; page: number }) {
 
 function Review() {
   const started = useRef(Date.now())
-  const specs = useOnce(() => reviewProblems(getSnapshot().progress, started.current))
-  if (!specs.length) {
+  const run = useOnce(() => pickUp('review', () => reviewProblems(getSnapshot().progress, started.current)))
+  if (!run.items.length) {
     const any = [...getSnapshot().progress.cases.values()].some(inReview)
     return <div className="empty"><Title>Nothing due</Title><p className="cell bar">{any ? 'Your next cases come back tomorrow or later.' : 'Learn a case first, and it will come back here.'} <button className="link" onClick={() => go('today')}>Back to today</button></p></div>
   }
-  return <Practice title="Review" specs={specs} mode="review" doneLabel="Review finished." onDone={sendNow} after={[['Today', 'today']]} />
+  return <Practice title="Review" name="review" run={run} mode="review" doneLabel="Review finished." onDone={sendNow} after={[['Today', 'today']]} />
 }

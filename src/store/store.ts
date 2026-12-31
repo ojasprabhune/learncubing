@@ -1,3 +1,4 @@
+import { dropRuns } from './runs.ts'
 import { useSyncExternalStore } from 'react'
 import { apply, emptyProgress, replay, type Progress } from '../course/progress.ts'
 import { markSent, readAll, wipe, write } from './db.ts'
@@ -80,8 +81,9 @@ const passing = (b: EventBody) =>
   (b.type === 'setting' && VIEW_SETTINGS.includes(b.key)) || (b.type === 'remove' && visit.some((e) => e.id === b.target))
 
 let lastAt = 0
-export function add(...bodies: EventBody[]): void {
-  if (!snap.canSave && !bodies.every(passing)) { edit(() => add(...bodies)); return }
+/** Returns the new events' ids, or none if it has to ask for the password first. */
+export function add(...bodies: EventBody[]): string[] {
+  if (!snap.canSave && !bodies.every(passing)) { edit(() => add(...bodies)); return [] }
   const made = bodies.map((b): LogEvent => {
     // Keep order even when several land in the same millisecond.
     lastAt = Math.max(Date.now(), lastAt + 1)
@@ -89,10 +91,22 @@ export function add(...bodies: EventBody[]): void {
   })
   if (snap.canSave) { void save(made); sendSoon() } else visit.push(...made)
   const events = [...snap.events, ...made]
-  if (made.some((e) => e.type === 'remove')) { show(events); return }
+  const ids = made.map((e) => e.id)
+  if (made.some((e) => e.type === 'remove')) { show(events); return ids }
   const progress = { ...snap.progress }
   made.forEach((e) => apply(progress, e))
   publish({ events, progress, waiting: waiting.size })
+  return ids
+}
+
+/** Take back events, as if they never happened. */
+export const undo = (ids: readonly string[]) => { if (ids.length) add(...ids.map((target): EventBody => ({ type: 'remove', target }))) }
+
+/** Forget every result for a case, so it's new again. Your choice of algorithm stays. */
+export function resetCase(caseId: string) {
+  const gone = new Set(snap.events.flatMap((e) => (e.type === 'remove' ? [e.target] : [])))
+  undo(snap.events.filter((e) => (e.type === 'attempt' || e.type === 'known' || e.type === 'learned' || e.type === 'recognize') && e.caseId === caseId && !gone.has(e.id)).map((e) => e.id))
+  dropRuns(`lesson/${caseId}/`)
 }
 
 export const set = (key: string, value: unknown) => add({ type: 'setting', key, value })
@@ -131,6 +145,7 @@ export async function logIn(password: string): Promise<void> {
 export async function logOut(): Promise<boolean> {
   await sync()
   if (waiting.size) return false
+  dropRuns()
   localStorage.removeItem(TOKEN_KEY)
   await forget()
   return true
