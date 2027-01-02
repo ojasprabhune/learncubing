@@ -1,6 +1,7 @@
 import { invertAlg, parseAlg, simplify } from '../cube/alg.ts'
 import type { F2LSlot } from '../cube/cases.ts'
-import { applyMoves, NORMALS, slotAt, SOLVED, stateBefore, type Move, type State } from '../cube/cube.ts'
+import { collSignature, f2lSolved, solvedUpToTopTurn, topOriented } from '../cube/cases.ts'
+import { applyMoves, NORMALS, slotAt, SOLVED, stateBefore, upright, type Move, type State } from '../cube/cube.ts'
 import { isJustUndo } from '../cube/frames.ts'
 import { chunk } from '../cube/chunks.ts'
 import { effort, solve } from '../cube/solver.ts'
@@ -55,11 +56,40 @@ function closeGrip(moves: Move[]): Move[] {
   return fix ? [...moves, fix] : moves
 }
 
+const sideways = new Map<string, number[]>()
+/** The quarter turns of the top after which a last-layer case looks just the same, and the same algorithm works. */
+function sameAfter(part: Part, moves: Move[]): number[] {
+  const { set } = CASE_BY_ID.get(part.caseId)!
+  if (set !== 'oll' && set !== 'pll' && set !== 'coll') return [0]
+  const key = `${set} ${moves.join(' ')}`
+  let turns = sideways.get(key)
+  if (!turns) {
+    const start = stateBefore(invertAlg(moves))
+    turns = [0, 1, 2, 3].filter((t) => {
+      const end = upright(applyMoves(start, [...TOP_TURNS[t], ...moves]))
+      return set === 'pll' ? solvedUpToTopTurn(end) : f2lSolved(end) && topOriented(end) && (set === 'oll' || collSignature(end) === collSignature(SOLVED))
+    })
+    sideways.set(key, turns)
+  }
+  return turns
+}
+/**
+ * The turn you'd make to line a case up. A symmetric case works from more than one
+ * side, and the side you pick decides what comes next. So always take the same one:
+ * no turn if it's already lined up, and U rather than U' if it's sideways.
+ */
+export function usualTurn(part: Part, turn: Move[]): Move[] {
+  const at = turnIndex(turn)
+  const all = sameAfter(part, algFor(part)).map((t) => (at + t) % 4)
+  return TOP_TURNS[[0, 1, 3, 2].find((t) => all.includes(t))!]
+}
+
 /** Everything except the setup: which way round each case appears, and the cube at each step. */
 export function layOut(spec: ProblemSpec, turns?: number[]): Omit<Problem, 'setup'> {
   const random = seeded(spec.seed)
   const next = () => (turns ? TOP_TURNS[turns.shift() ?? 0] : pickOne(TOP_TURNS, random))
-  const plan = spec.parts.map((part) => ({ ...part, align: next(), moves: algFor(part) }))
+  const lineUp = (part: Part) => (turns ? next() : usualTurn(part, next()))
+  const plan = spec.parts.map((part) => ({ ...part, align: lineUp(part), moves: algFor(part) }))
   const finish = next()
   let state = stateBefore(invertAlg([...plan.flatMap((p) => [...p.align, ...p.moves]), ...finish]))
   const steps = plan.map((p): Step => {

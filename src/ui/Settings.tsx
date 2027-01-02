@@ -7,7 +7,8 @@ import { Choice, Title } from './bits.tsx'
 export function Settings() {
   const box = useRef<HTMLDialogElement>(null)
   useEffect(() => { box.current?.showModal() }, [])
-  const close = () => box.current?.close()
+  // The browser reports the closing a moment later. Don't wait for it, or reopening right away gets closed too.
+  const close = () => { box.current?.close(); closeSettings() }
   const { progress: p, canSave, waiting, offline } = useStore()
   const pause = useSetting('pause', 0.4)
   const [draft, setDraft] = useState(pause)

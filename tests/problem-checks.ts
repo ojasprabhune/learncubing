@@ -5,7 +5,7 @@ import { applyMoves, isSolved, sameState, SOLVED, stateBefore, upright } from '.
 import { isJustUndo } from '../src/cube/frames.ts'
 import { signatureOf } from '../src/cube/verify.ts'
 import { SETS, type CubeCase, type SetId } from '../src/data/index.ts'
-import { buildProblem, layOut, setupFor, tableKey, type Part, type SetupTable } from '../src/problems/problem.ts'
+import { buildProblem, layOut, setupFor, tableKey, unpackMoves, usualTurn, type Part, type SetupTable } from '../src/problems/problem.ts'
 import data from '../src/data/setups.json'
 
 const table = data.setups as unknown as SetupTable
@@ -29,6 +29,8 @@ export function everySingle(set: SetId) {
           const laid = layOut({ seed: '', parts: [part] }, [a, b])
           // Find a seed that lands on this pair of turns, then go through the app's own path.
           let n = 0
+          // A symmetric case is never lined up the long way round, so the app can't land on that one. Check its setup directly.
+          if (usualTurn(part, LETTER_TURNS[a]).join() !== LETTER_TURNS[a].join()) { check(c, part, unpackMoves(table[tableKey(part)][a * 4 + b]), laid, `${c.id}/${slot}/${a}${b}`); continue }
           while (true) {
             const p = buildProblem({ seed: `s${n++}`, parts: [part] }, table)
             if (p.steps[0].align.join() !== LETTER_TURNS[a].join() || p.finish.join() !== LETTER_TURNS[b].join()) continue
