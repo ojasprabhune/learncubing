@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { ALL_CASES } from '../../src/data/index.ts'
 import { parseAlg } from '../../src/cube/alg.ts'
 import { applyMoves, faceAt, SOLVED as SOLVED_STATE } from '../../src/cube/cube.ts'
+import { didDifferently } from '../../src/problems/differently.ts'
+import { layOut } from '../../src/problems/problem.ts'
 import { caseState, flashState, stickersFor } from '../../src/view/mask.ts'
 import { FakeServer, loggedIn } from './server.ts'
 
@@ -699,6 +701,8 @@ test('a time by accident can be redone, a rating undone, and a lesson picked up 
   await page.getByRole('button', { name: 'Reset this case' }).click()
   await page.getByRole('button', { name: 'Erase' }).click()
   await expect(page.locator('.facts')).toHaveCount(0)
+  // Saving to the browser takes a moment.
+  await page.waitForTimeout(500)
   await page.reload()
   await expect(page.getByRole('button', { name: 'I already know this one' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Reset this case' })).toHaveCount(0)
@@ -782,4 +786,60 @@ test('a setup can be clicked and stepped to any spot, even after it ends', async
   await page.keyboard.press('Space')
   await page.waitForTimeout(600)
   expect([after(setup.length), after(setup.length - 1)]).toContain(await stickers(page))
+})
+
+test('solving a step your own way changes what comes next, and you rate what you really got', async ({ page }) => {
+  const server = await new FakeServer().attach(page)
+  await loggedIn(page)
+  const first = { seed: 'a', parts: [{ caseId: 'f2l-5' }] }
+  const chain = { seed: 'mine', parts: [{ caseId: 'f2l-5' }, { caseId: 'oll-27' }, { caseId: 'pll-t' }] }
+  // Another listed algorithm for the pair, which leaves a different last layer.
+  const laid = layOut(chain)
+  const other = ALL_CASES.find((c) => c.id === 'f2l-5')!.alts!.find((a) => { const r = didDifferently(laid, 0, a, (x) => x); return r.ok && r.ways[0].steps[1]?.caseId !== 'oll-27' })!
+  const result = didDifferently(laid, 0, other, (x) => x)
+  const met = result.ok ? result.ways[0].steps.map((x) => ALL_CASES.find((c) => c.id === x.caseId)!) : []
+  for (const caseId of new Set(['f2l-5', 'oll-27', 'pll-t', met[1].id])) { const e = { id: crypto.randomUUID(), at: Date.now() - 9e8, type: 'known', caseId, known: true }; server.rows.push(e) }
+  await page.addInitScript((run) => { if (!localStorage.getItem('learncubing-runs')) localStorage.setItem('learncubing-runs', JSON.stringify({ 'lesson/f2l-5/0': run })) }, { day: '2026-01-01', items: [first, chain, first], rows: [{ names: 'F2L 5', ms: 1000, rating: 'got' }], saved: [[]] })
+  await page.goto('./#/practice/f2l-5')
+  await countIs(page, 2)
+  await page.getByRole('button', { name: 'Letters' }).click()
+  await page.locator('.moves.big li').first().waitFor()
+  for (let k = 0; k < 3; k++) { await page.keyboard.press('Space'); await page.waitForTimeout(80) }
+  const steps = page.locator('.steps > li')
+  await expect(steps.nth(1)).toContainText('OLL 27')
+  await expect(steps.nth(2)).toContainText('T perm')
+
+  await steps.first().getByRole('button', { name: 'Did it differently' }).click()
+  const box = page.getByLabel('What you did')
+  await box.fill("R U R' U'")
+  await expect(steps.first().getByRole('status')).toContainText("doesn't finish the pair")
+  await expect(page.getByRole('button', { name: 'Use it' })).toBeDisabled()
+  await box.fill(other)
+  await expect(steps.first().getByRole('status')).toContainText(`That works. Next was ${met[1].name}`)
+  await page.screenshot({ path: 'test-results/different-form.png' })
+  await box.press('Enter')
+  await expect(steps).toHaveCount(met.length)
+  for (const [i, c] of met.entries()) await expect(steps.nth(i)).toContainText(c.name)
+  await page.screenshot({ path: 'test-results/different-used.png' })
+  // The new solution really solves it.
+  await page.keyboard.press('w')
+  await expect.poll(() => stickers(page), { timeout: 40_000 }).toMatch(SOLVED)
+
+  // Change back, and do it again.
+  await page.getByRole('button', { name: 'Change back' }).click()
+  await expect(steps.nth(1)).toContainText('OLL 27')
+  await steps.first().getByRole('button', { name: 'Did it differently' }).click()
+  await box.fill(other)
+  await page.getByRole('button', { name: 'Use it' }).click()
+  await page.getByRole('button', { name: 'Always use this' }).click()
+  await expect(steps.first()).toContainText('Your algorithm for F2L 5')
+  const learned = met.filter((c) => ['f2l-5', 'oll-27', 'pll-t', met[1].id].includes(c.id))
+  for (let i = 0; i < learned.length; i++) { await countIs(page, 2); await page.keyboard.press('1') }
+  await countIs(page, 3)
+  // What got saved is what was really solved.
+  await nav(page, 'Today')
+  const tries = () => server.rows.map((r) => r as unknown as { type: string; caseId: string }).filter((r) => r.type === 'attempt').map((r) => r.caseId)
+  await expect.poll(tries).toEqual(learned.map((c) => c.id))
+  await page.goto('./#/case/f2l-5')
+  expect((await page.locator('.chunks.big li').allTextContents()).join(' ').replaceAll('′', "'")).toBe(other)
 })

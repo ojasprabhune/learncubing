@@ -177,6 +177,8 @@ main > div > .side { grid-column: span 4; display: grid; gap: 1px; align-content
 .join:focus-within { border-color: var(--ink); }
 .join input:focus { outline: none; }
 
+.differently { display: grid; gap: var(--u); margin-block: var(--u); }
+
 /* Timer */
 .timer { grid-template-rows: auto auto 1fr; min-height: calc(100dvh - 13 * var(--u) - 2px); }
 .scramble { display: flex; justify-content: space-between; gap: calc(4 * var(--u)); align-items: baseline; min-height: calc(8 * var(--u)); }

@@ -3,8 +3,10 @@ import { applyMove, SOLVED } from '../cube/cube.ts'
 import { invertMove } from '../cube/alg.ts'
 import { CASE_BY_ID } from '../data/index.ts'
 import type { Mode } from '../course/session.ts'
-import { recent } from '../course/progress.ts'
+import { algKey, inReview, recent } from '../course/progress.ts'
 import { getProblem } from '../problems/client.ts'
+import { checkAlg } from '../cube/verify.ts'
+import type { Way } from '../problems/differently.ts'
 import { stepMoves, type Problem, type ProblemSpec } from '../problems/problem.ts'
 import type { EventBody, Rating } from '../store/events.ts'
 import { dropRuns, saveRun, type Row, type Run } from '../store/runs.ts'
@@ -12,6 +14,7 @@ import { add, askPassword, set, undo, useProgress, useSetting, useStore } from '
 import type { Cube3D } from '../view/Cube3D.ts'
 import { Chunks, Choice, Digits, Moves, seconds, Title, useKeys } from './bits.tsx'
 import { CubeView } from './CubeView.tsx'
+import { Differently } from './Differently.tsx'
 
 type SetupMode = 'auto' | 'letters'
 type Phase = 'setup' | 'ready' | 'timing' | 'rate' | 'done'
@@ -66,13 +69,17 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
   // Which showing of the solution is on. Starting another, or moving on, ends the one before.
   const watching = useRef(0)
 
+  // When you solved a step your own way: the problem as planned, and which step you changed.
+  const [changed, setChanged] = useState<{ planned: Problem; steps: number[] } | null>(null)
+  const [telling, setTelling] = useState<number | null>(null)
+
   const specAt = useCallback((i: number): ProblemSpec | undefined => specs[i], [specs])
   const spec = specAt(n)
 
   useEffect(() => {
     if (!spec) return
     let live = true
-    setProblem(null)
+    setProblem(null); setChanged(null); setTelling(null)
     setFailed(false)
     getProblem(spec).then((p) => live && setProblem(p), () => live && setFailed(true))
     // Stay two ahead so the next one is instant.
@@ -163,7 +170,8 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
   const redo = () => {
     if (!problem) return
     watching.current++
-    setRatings([]); setMs(0); setShown(false)
+    setRatings([]); setMs(0); setShown(false); setTelling(null)
+    if (changed) { setProblem(changed.planned); setChanged(null) }
     skipToCase()
   }
   /** Take back the last rating, and go back to give it again. */
@@ -184,12 +192,23 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
     setRows([]); restart(); setN(0); setProblem(null)
   }
 
+  const useWay = (i: number, w: Way) => {
+    if (!problem) return
+    watching.current++
+    setChanged({ planned: changed?.planned ?? problem, steps: [...(changed?.steps ?? []).filter((k) => k < i), i] })
+    setProblem({ ...problem, ...w })
+    setRatings([]); setTelling(null)
+  }
+  // A case you haven't learned can turn up when you go your own way. It's shown but not rated.
+  const counts = (s: Problem['steps'][number]) => !changed || changed.planned.steps.some((x) => x.caseId === s.caseId) || inReview(progress.cases.get(s.caseId))
+  const asked = problem?.steps.filter(counts) ?? []
+
   const finish = (all: Rating[]) => {
     if (!problem) return
     const one = problem.steps.length === 1
-    const ids = add(...problem.steps.map((s, i): EventBody => ({ type: 'attempt', caseId: s.caseId, ...(s.slot && s.slot !== 'FR' ? { slot: s.slot } : {}), rating: all[i], ...(one ? { ms: Math.round(ms) } : {}), mode })))
+    const ids = add(...asked.map((s, i): EventBody => ({ type: 'attempt', caseId: s.caseId, ...(s.slot && s.slot !== 'FR' ? { slot: s.slot } : {}), rating: all[i], ...(one ? { ms: Math.round(ms) } : {}), mode })))
     const worst = all.includes('forgot') ? 'forgot' : all.includes('slow') ? 'slow' : 'got'
-    const next = [...rows, { names: problem.steps.map((s) => CASE_BY_ID.get(s.caseId)!.name).join(', '), ms, rating: worst as Rating }]
+    const next = [...rows, { names: asked.map((s) => CASE_BY_ID.get(s.caseId)!.name).join(', '), ms, rating: worst as Rating }]
     setRows(next)
     saved.current = [...saved.current, ids]
     if (specAt(n + 1)) saveRun(name, { items: specs, rows: next, saved: saved.current })
@@ -201,7 +220,7 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
   const rate = (r: Rating) => {
     if (!problem) return
     const next = [...ratings, r]
-    if (next.length === problem.steps.length) finish(next)
+    if (next.length === asked.length) finish(next)
     else setRatings(next)
   }
 
@@ -269,7 +288,7 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
           {phase === 'timing' && <button className="clock" onPointerDown={stop}><Running from={startedAt.current} /></button>}
           {phase === 'rate' && <div className="row"><p className="clock"><Digits>{seconds(ms)}</Digits></p><button className="link" onClick={(e) => { redo(); e.currentTarget.blur() }}>Redo <kbd>r</kbd></button></div>}
           {phase === 'rate' && problem && (
-            <div className="choice rate" role="group" aria-label={`How did ${CASE_BY_ID.get(problem.steps[ratings.length]?.caseId)?.name} go?`}>
+            <div className="choice rate" role="group" aria-label={`How did ${CASE_BY_ID.get(asked[ratings.length]?.caseId)?.name} go?`}>
               {RATINGS.map(([r, text], i) => <button key={r} onClick={() => rate(r)}><kbd>{i + 1}</kbd>{text}</button>)}
             </div>
           )}
@@ -281,11 +300,17 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
             <ol className="steps">
               {problem.steps.map((s, i) => {
                 const c = CASE_BY_ID.get(s.caseId)!
+                const k = asked.indexOf(s)
+                const mine = changed?.steps.includes(i)
                 const typical = recent(progress.cases.get(s.caseId)?.times ?? [])
                 return (
-                  <li key={i} className={phase === 'rate' && i === ratings.length ? 'now' : ''}>
-                    <div className="row"><strong>{c.name}</strong>{typical !== null && problem.steps.length === 1 && <span className="dim">usually {seconds(typical, 1)}</span>}{ratings[i] && <span>{RATINGS.find(([r]) => r === ratings[i])![1]}</span>}</div>
+                  <li key={i} className={phase === 'rate' && k === ratings.length ? 'now' : ''}>
+                    <div className="row"><strong>{c.name}</strong>{typical !== null && problem.steps.length === 1 && <span className="dim">usually {seconds(typical, 1)}</span>}{ratings[k] && <span>{RATINGS.find(([r]) => r === ratings[k])![1]}</span>}{k < 0 && <span className="dim">Not learned yet</span>}</div>
                     <Chunks groups={stepMoves(s)} />
+                    {phase === 'rate' && telling === i && <Differently key={i} problem={problem} index={i} onUse={(w) => useWay(i, w)} onClose={() => setTelling(null)} />}
+                    {phase === 'rate' && telling !== i && (mine
+                      ? <div className="row tight"><button className="link" onClick={() => { watching.current++; setProblem(changed!.planned); setChanged(null); setRatings([]) }}>Change back</button><Always step={s} /></div>
+                      : <button className="link" onClick={() => setTelling(i)}>Did it differently</button>)}
                   </li>
                 )
               })}
@@ -295,6 +320,20 @@ export function Practice({ title, titleAt, name, run, mode, onDone, doneLabel, a
       </aside>
     </div>
   )
+}
+
+/** Offer to make what you did your algorithm for the case, so later problems expect it. */
+function Always({ step: { caseId, slot, moves } }: { step: Problem['steps'][number] }) {
+  const progress = useProgress()
+  const c = CASE_BY_ID.get(caseId)!
+  // On the last layer, which way you turned first was only lining it up.
+  let from = 0
+  if (c.set === 'oll' || c.set === 'pll') while (moves[from] && 'Uy'.includes(moves[from][0])) from++
+  const alg = moves.slice(from).join(' ')
+  if (!checkAlg(c, alg, slot).ok) return null
+  const standard = slot && slot !== 'FR' ? c.slots![slot] : c.alg
+  if (alg === (progress.algs.get(algKey(caseId, slot)) ?? standard)) return <span className="dim">{`Your algorithm for ${c.name}`}</span>
+  return <button className="link" onClick={() => add({ type: 'alg', caseId, ...(slot && slot !== 'FR' ? { slot } : {}), alg: alg === standard ? null : alg })}>Always use this</button>
 }
 
 /** Ways back in a set. Always takes its space, so nothing moves when it shows. */
